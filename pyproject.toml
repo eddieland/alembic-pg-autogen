@@ -2,7 +2,7 @@
 name = "alembic-pg-autogen"
 description = "Alembic autogenerate extension for PostgreSQL-specific objects"
 authors = [
-    { name = "Edward Jones", email = "edwardrjones97@gmail.com" },
+    { name = "Edward Jones", email = "e@eddie.land" },
 ]
 readme = "README.md"
 license = "MIT"
