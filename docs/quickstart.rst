@@ -161,6 +161,24 @@ The comparator does nothing when you declare no object type. An absent key is wh
 misspelled key manages nothing. The extension logs a warning for each unrecognized ``pg_*`` option that resembles a
 recognized one. The warning names the option you meant.
 
+Keep an object that you do not declare
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Alembic's ``include_name`` and ``include_object`` hooks also apply to functions, triggers, and views, with the type
+strings ``"function"``, ``"trigger"``, and ``"view"``. When a filter rejects an object, the migration neither creates
+nor drops it:
+
+.. code-block:: python
+
+   def include_name(name, type_, parent_names):
+       if type_ == "function" and name.startswith("partman_"):
+           return False
+       return True
+
+``parent_names`` holds ``schema_name``, which is ``None`` for the default schema. A trigger also gets ``table_name``.
+A declared object goes through ``include_object`` only, with ``reflected=False``. The extension logs a warning for each
+declared object that a filter rejects.
+
 Changes that need ``DROP`` and ``CREATE``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -523,7 +541,7 @@ These rules apply:
   that a user added on an extension object.
 - Autogenerate inspects the default schema only, unless you set ``include_schemas=True``. A declared grant in another
   schema gives a warning and no operation.
-- ``include_name`` and ``include_object`` apply to grants on tables and schemas, not on views. The default schema
+- ``include_name`` and ``include_object`` apply to grants on tables and schemas, not to grants on views. The default schema
   reaches ``include_name`` as ``None``. The Alembic version table is skipped. A declared grant that a filter removes
   gives a warning.
 - The extension reads the statements without executing them. A name without a schema finds an existing table through

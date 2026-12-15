@@ -18,6 +18,14 @@ You can pass your existing ``PGFunction`` and ``PGTrigger`` objects from
 
 You can therefore migrate one declaration at a time. You do not need to rewrite every declaration at once.
 
+Filters
+-------
+
+alembic_utils sends each entity through ``include_name`` and ``include_object``. This package does the same for
+functions, triggers, and views. A recipe that tests ``isinstance(object, PGFunction)`` becomes a test of
+``type_ == "function"``. Use ``"trigger"`` for ``PGTrigger`` and ``"view"`` for ``PGView``. The object that
+``include_object`` receives is a ``FunctionInfo``, ``TriggerInfo``, or ``ViewInfo``, not an alembic_utils entity.
+
 ``PGGrantTable``
 ----------------
 

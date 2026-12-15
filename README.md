@@ -145,6 +145,26 @@ schema.
 An unrecognized key also leaves its object type unmanaged. A misspelled key such as `pg_view` therefore manages nothing.
 The extension reports each misspelled key as a warning that names the key you meant.
 
+### Keep an object that you do not declare
+
+Alembic's `include_name` and `include_object` hooks in `context.configure()` also apply to functions, triggers, and
+views. The type strings are `"function"`, `"trigger"`, and `"view"`. A procedure uses `"function"`. When a filter
+rejects an object, the migration neither creates nor drops it. This example keeps the functions that another tool
+installs:
+
+```python
+def include_name(name, type_, parent_names):
+    if type_ == "function" and name.startswith("partman_"):
+        return False
+    return True
+```
+
+The name is the object name without a schema. `parent_names` holds `schema_name`, which is `None` for the default
+schema. A trigger also gets `table_name`. A database object goes through `include_name` and then `include_object` with
+`reflected=True`. A declared object goes through `include_object` only, with `reflected=False`. The object is a
+`FunctionInfo`, `TriggerInfo`, or `ViewInfo`, so a callback can read `identity_args` to tell overloads apart. The
+extension logs a warning for each declared object that a filter rejects.
+
 ### Changes that need DROP and CREATE
 
 A changed view or function usually renders as one `CREATE OR REPLACE` statement. PostgreSQL rejects some changes in that
@@ -518,9 +538,9 @@ These rules apply:
   each declared grant in a schema that it does not inspect, and emits nothing for it.
 
 - `include_name` and `include_object` apply to grants on tables, with type `"table"`, and to schemas, with type
-  `"schema"`. The default schema reaches `include_name` as `None`, as in Alembic. Views skip these filters, because
-  Alembic never sends a view through them. The Alembic version table is skipped. The extension logs a warning for each
-  declared grant that a filter removes.
+  `"schema"`. The default schema reaches `include_name` as `None`, as in Alembic. Grants on views skip these filters,
+  because Alembic never sends a view through them. The Alembic version table is skipped. The extension logs a warning
+  for each declared grant that a filter removes.
 
 - The extension reads the declared statements without executing them. A grant can name a table that the same migration
   creates. A name without a schema finds an existing table through the `search_path`, as `GRANT` does.

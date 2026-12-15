@@ -22,6 +22,11 @@ This file lists the changes in each release. Breaking changes before 1.0 have a 
 
 ### Changed
 
+- `include_name` and `include_object` apply to functions, triggers, and views, with the type strings `"function"`,
+  `"trigger"`, and `"view"`. A rejected object gets no create, replace, or drop. **Behavior change:** an
+  `include_object` that returns `False` for each type it does not know now also keeps these objects out of the
+  comparison. A filter that tests `type_ == "table"` is not affected
+  ([#62](https://github.com/eddieland/alembic-pg-autogen/issues/62)).
 - The package metadata uses `e@eddie.land` as the author email
   ([#60](https://github.com/eddieland/alembic-pg-autogen/pull/60)).
 - CI runs the test suite on PostgreSQL 14, 15, 16, 17, and 18

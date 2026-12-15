@@ -21,6 +21,7 @@ from alembic_pg_autogen.canonicalize import (
 )
 from alembic_pg_autogen.diff import Action, diff, diff_grants
 from alembic_pg_autogen.inspect import (
+    TriggerInfo,
     current_schema,
     inspect_functions,
     inspect_grants,
@@ -45,7 +46,7 @@ from alembic_pg_autogen.ops import (
 from alembic_pg_autogen.sentinels import IGNORED
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
     from collections.abc import Set as AbstractSet
     from typing import Final
 
@@ -53,7 +54,7 @@ if TYPE_CHECKING:
     from alembic.operations.ops import MigrateOperation, UpgradeOps
 
     from alembic_pg_autogen.diff import FunctionOp, GrantOp, TriggerOp, ViewOp
-    from alembic_pg_autogen.inspect import FunctionInfo, GrantInfo, TriggerInfo, ViewInfo
+    from alembic_pg_autogen.inspect import FunctionInfo, GrantInfo, ViewInfo
     from alembic_pg_autogen.sentinels import Ignored
 
 log = logging.getLogger(__name__)
@@ -162,6 +163,8 @@ def _compare_pg_objects(
         len(desired.views),
     )
 
+    current, desired = _apply_alembic_filters(autogen_context, current, desired, current_schema(conn))
+
     result = diff(current, desired)
 
     ops = _order_ops(
@@ -194,6 +197,90 @@ def _compare_pg_objects(
     upgrade_ops.ops.extend(grant_ops)
 
     return PriorityDispatchResult.CONTINUE
+
+
+def _apply_alembic_filters(
+    autogen_context: AutogenContext, current: CanonicalState, desired: CanonicalState, default_schema: str
+) -> tuple[CanonicalState, CanonicalState]:
+    """Remove the functions, triggers, and views that ``include_name`` or ``include_object`` rejects.
+
+    A rejected object leaves both *current* and *desired*, so the migration neither creates nor drops it. The type
+    strings are ``"function"``, ``"trigger"``, and ``"view"``. An object type that is not managed has no objects, so no
+    filter runs for it.
+    """
+    functions = _filter_objects(autogen_context, current.functions, desired.functions, "function", default_schema)
+    triggers = _filter_objects(autogen_context, current.triggers, desired.triggers, "trigger", default_schema)
+    views = _filter_objects(autogen_context, current.views, desired.views, "view", default_schema)
+    return (
+        CanonicalState(functions=functions[0], triggers=triggers[0], views=views[0]),
+        CanonicalState(functions=functions[1], triggers=triggers[1], views=views[1]),
+    )
+
+
+def _filter_objects(
+    autogen_context: AutogenContext,
+    current: Sequence[_InfoT],
+    desired: Sequence[_InfoT],
+    type_: str,
+    default_schema: str,
+) -> tuple[list[_InfoT], list[_InfoT]]:
+    """Return *current* and *desired* without the objects that the Alembic filters reject.
+
+    A database object goes through ``include_name`` and then ``include_object`` with ``reflected=True``. A declared
+    object goes through ``include_object`` only, with ``reflected=False`` and the database object of the same identity
+    as ``compare_to``. The identity is every field before ``definition``. Each declared object that a filter rejects
+    gets one warning, so that ``alembic check`` does not pass in silence while the object is missing.
+    """
+    # Alembic types these filters for SQLAlchemy schema items. The extension passes its own catalog tuples and type
+    # strings, as the issue and alembic_utils do, so the calls go through plain callables.
+    run_name_filters: Callable[..., bool] = autogen_context.run_name_filters
+    run_object_filters: Callable[..., bool] = autogen_context.run_object_filters
+    current_by_key = {info[:-1]: info for info in current}
+    excluded: set[tuple[str, ...]] = set()
+    for key, info in current_by_key.items():
+        name, parent_names = _filter_names(info, default_schema)
+        if not run_name_filters(name, type_, parent_names) or not run_object_filters(info, name, type_, True, None):
+            excluded.add(key)
+    for info in desired:
+        name, _ = _filter_names(info, default_schema)
+        if not run_object_filters(info, name, type_, False, current_by_key.get(info[:-1])):
+            excluded.add(info[:-1])
+    for info in desired:
+        if info[:-1] in excluded:
+            log.warning(
+                "pg_%ss declares %s %s, but include_name or include_object excludes it. Autogenerate does not "
+                "compare it.",
+                type_,
+                type_,
+                _describe(info),
+            )
+    return [info for info in current if info[:-1] not in excluded], [
+        info for info in desired if info[:-1] not in excluded
+    ]
+
+
+def _describe(info: FunctionInfo | TriggerInfo | ViewInfo) -> str:
+    """Return the qualified name of *info* for a log message."""
+    if isinstance(info, TriggerInfo):
+        return f"{info.trigger_name} on {info.schema}.{info.table_name}"
+    if len(info) == 4:
+        return f"{info.schema}.{info.name}({info[2]})"
+    return f"{info.schema}.{info.name}"
+
+
+def _filter_names(
+    info: FunctionInfo | TriggerInfo | ViewInfo, default_schema: str
+) -> tuple[str, dict[str, str | None]]:
+    """Return the name and the ``parent_names`` that the Alembic filters receive for *info*.
+
+    The default schema is ``None`` in ``parent_names``, as Alembic passes it for tables. A trigger also gets its
+    ``table_name``.
+    """
+    parent_names: dict[str, str | None] = {"schema_name": None if info.schema == default_schema else info.schema}
+    if isinstance(info, TriggerInfo):
+        parent_names["table_name"] = info.table_name
+        return info.trigger_name, parent_names
+    return info.name, parent_names
 
 
 def _warn_unrecognized_options(opts: Mapping[str, object]) -> None:
@@ -734,6 +821,7 @@ def _order_ops(
 
 
 _OpT = TypeVar("_OpT", "FunctionOp", "ViewOp")
+_InfoT = TypeVar("_InfoT", "FunctionInfo", "TriggerInfo", "ViewInfo")
 
 
 def _split_recreated(op: _OpT, recreated: AbstractSet[tuple[str, ...]]) -> tuple[_OpT, bool]:
