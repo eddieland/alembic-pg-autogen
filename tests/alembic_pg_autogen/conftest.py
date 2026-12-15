@@ -12,8 +12,6 @@ from testcontainers.postgres import PostgresContainer
 
 from .alembic_helpers import AlembicProject
 
-PG_VERSION_DEFAULT = "14"
-
 #: Set this to a PostgreSQL URL (e.g. ``postgresql+psycopg://user:pw@localhost/db``) to run the integration tests
 #: against an existing server instead of a throwaway Docker container.
 PG_URL_ENV_VAR = "ALEMBIC_PG_AUTOGEN_TEST_URL"
@@ -21,15 +19,6 @@ PG_URL_ENV_VAR = "ALEMBIC_PG_AUTOGEN_TEST_URL"
 #: Set this to change the bootstrap role of the throwaway Docker container (default ``test``).  Some behavior differs
 #: when the bootstrap role is ``postgres``, for example the owner of schema ``public`` on PostgreSQL 14.
 PG_USER_ENV_VAR = "ALEMBIC_PG_AUTOGEN_TEST_PG_USER"
-
-
-def pytest_addoption(parser: pytest.Parser) -> None:
-    """Add ``--pg-version`` CLI option for selecting the PostgreSQL Docker image tag."""
-    parser.addoption(
-        "--pg-version",
-        default=PG_VERSION_DEFAULT,
-        help=f"PostgreSQL major version for testcontainers (default: {PG_VERSION_DEFAULT})",
-    )
 
 
 @pytest.fixture(scope="session")

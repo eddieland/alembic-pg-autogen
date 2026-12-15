@@ -28,7 +28,7 @@ def postgis_engine(request: pytest.FixtureRequest) -> Generator[Engine]:
     is needed.
     """
     pg_version: str = request.config.getoption("--pg-version")
-    with PostgresContainer(f"postgis/postgis:{pg_version}-3.5", driver="psycopg") as pg:
+    with PostgresContainer(f"postgis/postgis:{pg_version}-3.6", driver="psycopg") as pg:
         engine = create_engine(pg.get_connection_url())
         yield engine
         engine.dispose()

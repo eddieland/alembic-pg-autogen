@@ -44,6 +44,12 @@ Contributions are welcome. Fork the repository and open a pull request.
 Tests live in `tests/`. Pytest also discovers tests in `src/`. Integration tests carry the `@pytest.mark.integration`
 marker. They require a PostgreSQL container that runs under Docker.
 
+The integration tests use PostgreSQL 18 by default. Use `--pg-version` to test another major version:
+
+```bash
+uv run pytest --pg-version 15
+```
+
 ## License
 
 You agree to license your contributions under the MIT License when you open a pull request.

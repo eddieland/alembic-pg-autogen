@@ -103,23 +103,27 @@ jobs:
           files: coverage.xml
           fail_ci_if_error: false
 
+  # The build job runs the suite on PostgreSQL 18 (the default of --pg-version). This job runs the whole suite on the
+  # older supported major versions, with one Python version, because the canonical forms that the server prints
+  # (pg_get_functiondef, pg_get_viewdef, pg_get_expr) can change between major versions.
+  #
   # pg_dump must be at least as new as the server. A newer pg_dump writes settings and syntax that an older server
-  # does not know, and an older pg_dump writes some statements in an older form. This job runs the squash tests with
-  # pg_dump 18 against each server version, and with a pg_dump of the same version as the server. The last two runs
-  # use the bootstrap role postgres, which owns schema public on PostgreSQL 14.
-  squash-pg-versions:
+  # does not know, and an older pg_dump writes some statements in an older form. The full suite runs the squash tests
+  # with pg_dump 18. The last two rows run only the squash tests, with a pg_dump of the same version as the server.
+  # They use the bootstrap role postgres, which owns schema public on PostgreSQL 14.
+  pg-versions:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { pg-version: "14", pg-dump: "18", pg-user: "test" }
-          - { pg-version: "16", pg-dump: "18", pg-user: "test" }
-          - { pg-version: "17", pg-dump: "18", pg-user: "test" }
-          - { pg-version: "18", pg-dump: "18", pg-user: "test" }
-          - { pg-version: "14", pg-dump: "14", pg-user: "postgres" }
-          - { pg-version: "16", pg-dump: "16", pg-user: "postgres" }
-    name: squash-pg-versions (server ${{ matrix.pg-version }}, pg_dump ${{ matrix.pg-dump }}, ${{ matrix.pg-user }})
+          - { pg-version: "14", pg-dump: "18", pg-user: "test", tests: "" }
+          - { pg-version: "15", pg-dump: "18", pg-user: "test", tests: "" }
+          - { pg-version: "16", pg-dump: "18", pg-user: "test", tests: "" }
+          - { pg-version: "17", pg-dump: "18", pg-user: "test", tests: "" }
+          - { pg-version: "14", pg-dump: "14", pg-user: "postgres", tests: "tests/alembic_pg_autogen/test_squash.py" }
+          - { pg-version: "16", pg-dump: "16", pg-user: "postgres", tests: "tests/alembic_pg_autogen/test_squash.py" }
+    name: pg-versions (server ${{ matrix.pg-version }}, pg_dump ${{ matrix.pg-dump }}, ${{ matrix.pg-user }})
 
     steps:
       - name: Checkout (official GitHub action)
@@ -145,10 +149,10 @@ jobs:
           sudo apt-get install -y "postgresql-client-${{ matrix.pg-dump }}"
           echo "/usr/lib/postgresql/${{ matrix.pg-dump }}/bin" >> "$GITHUB_PATH"
 
-      - name: Run the squash tests
+      - name: Run tests
         run: |
           pg_dump --version
-          uv run pytest tests/alembic_pg_autogen/test_squash.py --pg-version "${{ matrix.pg-version }}"
+          uv run pytest ${{ matrix.tests }} --pg-version "${{ matrix.pg-version }}"
         env:
           ALEMBIC_PG_AUTOGEN_REQUIRE_PG_DUMP: "1"
           ALEMBIC_PG_AUTOGEN_TEST_PG_USER: ${{ matrix.pg-user }}
