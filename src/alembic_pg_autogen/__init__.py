@@ -15,6 +15,7 @@ import alembic_pg_autogen.compare_server_defaults as _compare_server_defaults_mo
 # ``alembic_pg_autogen.ops``.  Without it Alembic raises "no dispatch function for object" while rendering the
 # migration script.
 import alembic_pg_autogen.render  # noqa: F401  # pyright: ignore[reportUnusedImport]
+import alembic_pg_autogen.review_warnings as _review_warnings_mod
 from alembic_pg_autogen.canonicalize import (
     CanonicalState,
     DeclaredGrants,
@@ -84,6 +85,7 @@ _Plugin.setup_plugin_from_module(_compare_mod, "alembic_pg_autogen.compare")
 _Plugin.setup_plugin_from_module(_compare_check_constraints_mod, "alembic_pg_autogen.checkconstraints")
 _Plugin.setup_plugin_from_module(_compare_indexes_mod, "alembic_pg_autogen.indexes")
 _Plugin.setup_plugin_from_module(_compare_server_defaults_mod, "alembic_pg_autogen.serverdefaults")
+_Plugin.setup_plugin_from_module(_review_warnings_mod, "alembic_pg_autogen.warnings")
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
