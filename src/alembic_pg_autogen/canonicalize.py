@@ -18,6 +18,7 @@ from alembic_pg_autogen.inspect import (
     current_schema,
     inspect_functions,
     inspect_triggers,
+    inspect_view_dependencies,
     inspect_views,
 )
 from alembic_pg_autogen.sentinels import IGNORED
@@ -44,6 +45,21 @@ class CanonicalState(NamedTuple):
     views: Sequence[ViewInfo] = ()
 
 
+class CanonicalDetails(NamedTuple):
+    """Result of :func:`canonicalize_details`: the canonical state and the facts that order the migration."""
+
+    state: CanonicalState
+    recreated: AbstractSet[tuple[str, ...]]
+    """The identities of the existing views and functions that the canonicalization dropped and created again.
+
+    A view identity is ``(schema, name)``, as in ``ViewInfo[:-1]``. A function identity is
+    ``(schema, name, identity_args)``, as in ``FunctionInfo[:-1]``. For a changed object in this set, a migration must
+    use ``DROP`` and ``CREATE``, because ``CREATE OR REPLACE`` cannot apply the change.
+    """
+    view_dependencies: Sequence[tuple[tuple[str, str], tuple[str, str]]]
+    """The ``(dependent, referenced)`` view pairs after the declared DDL ran. See :func:`inspect_view_dependencies`."""
+
+
 def canonicalize(
     conn: Connection,
     *,
@@ -64,7 +80,7 @@ def canonicalize(
     reorder, or retype a column (SQLSTATE ``42P16``). A function cannot change its return type, an ``OUT`` parameter,
     or an input parameter name (SQLSTATE ``42P13``). For these errors, the function drops the existing object with
     ``CASCADE`` and executes the statement again. Then it executes the earlier statements of the same object type
-    again, because the cascade can remove them. :func:`canonicalize_with_recreated` also returns the objects that a
+    again, because the cascade can remove them. :func:`canonicalize_details` also returns the objects that a
     migration must drop and create. Every other error raises.
 
     An object type passed as :data:`~alembic_pg_autogen.IGNORED` is skipped entirely: no DDL is executed for it and its
@@ -83,26 +99,24 @@ def canonicalize(
     Raises:
         sqlalchemy.exc.DBAPIError: If any DDL statement is invalid.
     """
-    state, _ = canonicalize_with_recreated(
+    details = canonicalize_details(
         conn, function_ddl=function_ddl, view_ddl=view_ddl, trigger_ddl=trigger_ddl, schemas=schemas
     )
-    return state
+    return details.state
 
 
-def canonicalize_with_recreated(
+def canonicalize_details(
     conn: Connection,
     *,
     function_ddl: Sequence[str] | Ignored = (),
     view_ddl: Sequence[str] | Ignored = (),
     trigger_ddl: Sequence[str] | Ignored = (),
     schemas: Sequence[str] | None = None,
-) -> tuple[CanonicalState, AbstractSet[tuple[str, ...]]]:
-    """Run :func:`canonicalize` and also return the identities of the objects that it dropped and created.
+) -> CanonicalDetails:
+    """Run :func:`canonicalize` and also return the facts that the comparator needs to order the migration.
 
-    A view identity is ``(schema, name)``, as in ``ViewInfo[:-1]``. A function identity is
-    ``(schema, name, identity_args)``, as in ``FunctionInfo[:-1]``. For a changed object in this set, a migration must
-    use ``DROP`` and ``CREATE``, because ``CREATE OR REPLACE`` cannot apply the change. :class:`CanonicalState` keeps
-    its three fields, so the set is a separate return value.
+    :class:`CanonicalState` keeps its three fields, so the extra facts are in a separate :class:`CanonicalDetails`. The
+    view dependencies are read only when *view_ddl* is not :data:`~alembic_pg_autogen.IGNORED`.
     """
     function_stmts = _declared(function_ddl)
     view_stmts = _declared(view_ddl)
@@ -118,13 +132,17 @@ def canonicalize_with_recreated(
     functions: Sequence[FunctionInfo] = ()
     views: Sequence[ViewInfo] = ()
     triggers: Sequence[TriggerInfo] = ()
+    view_dependencies: Sequence[tuple[tuple[str, str], tuple[str, str]]] = ()
 
     recreated: AbstractSet[tuple[str, ...]] = frozenset()
     savepoint = conn.begin_nested()
     try:
         before: dict[tuple[str, ...], int] = {}
         dropped = _execute_replacing(conn, function_stmts, _CANNOT_REPLACE_FUNCTION, before)
-        dropped = _execute_replacing(conn, view_stmts, _CANNOT_REPLACE_VIEW, before) or dropped
+        dropped = (
+            _execute_replacing(conn, view_stmts, _CANNOT_REPLACE_VIEW, before, retry_sqlstate=_UNDEFINED_TABLE)
+            or dropped
+        )
         for ddl in trigger_stmts:
             conn.execute(text(postgast.ensure_or_replace(ddl)))
         if dropped:
@@ -136,6 +154,7 @@ def canonicalize_with_recreated(
             functions = inspect_functions(conn, schemas)
         if view_ddl is not IGNORED:
             views = inspect_views(conn, schemas)
+            view_dependencies = inspect_view_dependencies(conn, schemas)
         if trigger_ddl is not IGNORED:
             triggers = inspect_triggers(conn, schemas)
     finally:
@@ -149,7 +168,8 @@ def canonicalize_with_recreated(
     if trigger_stmts and not triggers:
         log.warning("Canonicalization produced no triggers despite %d trigger DDL statements", len(trigger_stmts))
 
-    return CanonicalState(functions=functions, triggers=triggers, views=views), recreated
+    state = CanonicalState(functions=functions, triggers=triggers, views=views)
+    return CanonicalDetails(state, recreated, view_dependencies)
 
 
 def canonicalize_functions(
@@ -910,55 +930,92 @@ class _ProbeOutcome(Enum):
 
 
 def _execute_replacing(
-    conn: Connection, statements: Sequence[str], sqlstate: str, before: dict[tuple[str, ...], int]
+    conn: Connection,
+    statements: Sequence[str],
+    sqlstate: str,
+    before: dict[tuple[str, ...], int],
+    *,
+    retry_sqlstate: str | None = None,
 ) -> bool:
     """Execute each statement as ``CREATE OR REPLACE``, and drop the existing object when PostgreSQL rejects the change.
 
-    Each statement runs in its own nested savepoint. When it fails with *sqlstate*, the function drops the object with
-    ``CASCADE`` and executes the statement again. Before the first drop, the function fills an empty *before* with
-    :func:`_object_oids`. ``CREATE OR REPLACE`` keeps the OID of an object, so the earlier statements do not change
-    the snapshot. The cascade can remove an object that an earlier statement created,
-    so the earlier statements run again. They are idempotent because of ``OR REPLACE``. When the drop fails, for
-    example because the object does not exist, the original error raises. Every other error raises unchanged.
+    Each statement runs in its own nested savepoint. See :func:`_execute_one` for the error *sqlstate*.
+
+    A statement that fails with *retry_sqlstate* goes to a retry list. For views this is ``42P01`` (undefined table): the
+    view can select from a view that a later statement creates. The function runs passes over the retry list until the
+    list is empty. When a pass applies no statement, the error of the first statement that still fails raises. Every
+    other error raises at once.
 
     Returns:
         ``True`` when the function dropped at least one object.
     """
+    pending = list(statements)
+    applied: list[str] = []
+    dropped = False
+    while pending:
+        failed: list[tuple[str, DBAPIError]] = []
+        for ddl in pending:
+            try:
+                dropped = _execute_one(conn, ddl, sqlstate, before, applied) or dropped
+            except DBAPIError as exc:
+                if retry_sqlstate is None or _sqlstate(exc) != retry_sqlstate:
+                    raise
+                failed.append((ddl, exc))
+            else:
+                applied.append(ddl)
+        if len(failed) == len(pending):
+            raise failed[0][1]
+        pending = [ddl for ddl, _ in failed]
+    return dropped
+
+
+def _execute_one(
+    conn: Connection, ddl: str, sqlstate: str, before: dict[tuple[str, ...], int], applied: Sequence[str]
+) -> bool:
+    """Execute one statement as ``CREATE OR REPLACE`` in a nested savepoint.
+
+    When the statement fails with *sqlstate*, the function drops the object with ``CASCADE`` and executes the statement
+    again. Before the first drop, the function fills an empty *before* with :func:`_object_oids`. ``CREATE OR REPLACE``
+    keeps the OID of an object, so the *applied* statements do not change the snapshot. The cascade can remove an object
+    that an *applied* statement created, so the *applied* statements run again, in their order. They are idempotent
+    because of ``OR REPLACE``. When the drop fails, for example because the object does not exist, the original error
+    raises. Every other error raises unchanged, after the savepoint rolls back.
+
+    Returns:
+        ``True`` when the function dropped the object.
+    """
     import postgast
 
-    dropped = False
-    for index, ddl in enumerate(statements):
-        statement = text(postgast.ensure_or_replace(ddl))
-        attempt = conn.begin_nested()
+    statement = text(postgast.ensure_or_replace(ddl))
+    attempt = conn.begin_nested()
+    try:
+        conn.execute(statement)
+    except DBAPIError as exc:
+        attempt.rollback()
+        if _sqlstate(exc) != sqlstate:
+            raise
+        if not before:
+            before.update(_object_oids(conn))
+        drop = conn.begin_nested()
         try:
-            conn.execute(statement)
-        except DBAPIError as exc:
-            attempt.rollback()
-            if _sqlstate(exc) != sqlstate:
-                raise
-            if not before:
-                before.update(_object_oids(conn))
-            drop = conn.begin_nested()
-            try:
-                conn.execute(text(f"{postgast.to_drop(ddl)} CASCADE"))
-            except DBAPIError:
-                drop.rollback()
-                raise exc from None
-            drop.commit()
-            log.debug("Dropped the existing object of %r, because CREATE OR REPLACE cannot change it", ddl)
-            conn.execute(statement)
-            for earlier in statements[:index]:
-                conn.execute(text(postgast.ensure_or_replace(earlier)))
-            dropped = True
-        else:
-            attempt.commit()
-    return dropped
+            conn.execute(text(f"{postgast.to_drop(ddl)} CASCADE"))
+        except DBAPIError:
+            drop.rollback()
+            raise exc from None
+        drop.commit()
+        log.debug("Dropped the existing object of %r, because CREATE OR REPLACE cannot change it", ddl)
+        conn.execute(statement)
+        for earlier in applied:
+            conn.execute(text(postgast.ensure_or_replace(earlier)))
+        return True
+    attempt.commit()
+    return False
 
 
 def _object_oids(conn: Connection) -> dict[tuple[str, ...], int]:
     """Map the identity of each view and function in the catalog to its OID.
 
-    A dropped and created object gets a new OID. :func:`canonicalize_with_recreated` compares two snapshots to find
+    A dropped and created object gets a new OID. :func:`canonicalize_details` compares two snapshots to find
     the objects that a drop and its cascade created again.
     """
     return {tuple(row.identity): row.oid for row in conn.execute(text(_OBJECT_OIDS_QUERY))}
@@ -980,6 +1037,7 @@ WHERE p.prokind IN ('f', 'p')
 """Read the identity and the OID of each view and function, in the forms of ``ViewInfo[:-1]`` and ``FunctionInfo[:-1]``."""
 
 _CANNOT_REPLACE_VIEW: Final = "42P16"
+_UNDEFINED_TABLE: Final = "42P01"
 """SQLSTATE ``invalid_table_definition``, from ``CREATE OR REPLACE VIEW`` that changes an existing column."""
 
 _CANNOT_REPLACE_FUNCTION: Final = "42P13"

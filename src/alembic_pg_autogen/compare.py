@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import difflib
+import heapq
 import itertools
 import logging
 from typing import TYPE_CHECKING, NamedTuple, Protocol, TypeVar
@@ -15,7 +16,7 @@ from sqlalchemy import Connection, MetaData, Table, text
 from alembic_pg_autogen.canonicalize import (
     CanonicalState,
     all_grant_privileges,
-    canonicalize_with_recreated,
+    canonicalize_details,
     parse_grants,
 )
 from alembic_pg_autogen.diff import Action, diff, diff_grants
@@ -24,6 +25,7 @@ from alembic_pg_autogen.inspect import (
     inspect_functions,
     inspect_grants,
     inspect_triggers,
+    inspect_view_dependencies,
     inspect_views,
 )
 from alembic_pg_autogen.ops import (
@@ -132,12 +134,14 @@ def _compare_pg_objects(
     current_functions: Sequence[FunctionInfo] = ()
     current_triggers: Sequence[TriggerInfo] = ()
     current_views: Sequence[ViewInfo] = ()
+    current_view_dependencies: Sequence[tuple[tuple[str, str], tuple[str, str]]] = ()
     if pg_functions is not IGNORED:
         current_functions = inspect_functions(conn, resolved_schemas)
     if pg_triggers is not IGNORED:
         current_triggers = inspect_triggers(conn, resolved_schemas)
     if pg_views is not IGNORED:
         current_views = inspect_views(conn, resolved_schemas)
+        current_view_dependencies = inspect_view_dependencies(conn, resolved_schemas)
     current = CanonicalState(functions=current_functions, triggers=current_triggers, views=current_views)
     log.info(
         "Found %d functions, %d triggers, and %d views in database",
@@ -146,7 +150,7 @@ def _compare_pg_objects(
         len(current_views),
     )
 
-    canonical, recreated = canonicalize_with_recreated(
+    canonical, recreated, desired_view_dependencies = canonicalize_details(
         conn, function_ddl=pg_functions, view_ddl=pg_views, trigger_ddl=pg_triggers
     )
     canonical = _filter_to_schemas(canonical, resolved_schemas)
@@ -160,7 +164,13 @@ def _compare_pg_objects(
 
     result = diff(current, desired)
 
-    ops = _order_ops(result.function_ops, result.trigger_ops, result.view_ops, recreated)
+    ops = _order_ops(
+        result.function_ops,
+        result.trigger_ops,
+        result.view_ops,
+        recreated,
+        _ViewDependencies(current=current_view_dependencies, desired=desired_view_dependencies),
+    )
     revoke_ops: list[MigrateOperation] = []
     grant_ops: list[MigrateOperation] = []
     if pg_grants is not IGNORED:
@@ -637,6 +647,13 @@ def _group_grants(grants: Sequence[GrantInfo]) -> list[list[GrantInfo]]:
     return [list(group) for _, group in itertools.groupby(sorted(grants, key=group_key), key=group_key)]
 
 
+class _ViewDependencies(NamedTuple):
+    """The ``(dependent, referenced)`` view pairs before and after the migration."""
+
+    current: Sequence[tuple[tuple[str, str], tuple[str, str]]]
+    desired: Sequence[tuple[tuple[str, str], tuple[str, str]]]
+
+
 _NONE_RECREATED: Final[AbstractSet[tuple[str, ...]]] = frozenset()
 
 
@@ -645,6 +662,7 @@ def _order_ops(
     trigger_ops: Sequence[TriggerOp],
     view_ops: Sequence[ViewOp],
     recreated: AbstractSet[tuple[str, ...]] = _NONE_RECREATED,
+    dependencies: _ViewDependencies | None = None,
 ) -> list[MigrateOperation]:
     """Convert diff ops to MigrateOperation instances in dependency-safe order.
 
@@ -653,9 +671,18 @@ def _order_ops(
 
     A ``REPLACE`` of a view or a function whose identity is in *recreated* becomes a drop in the drop group and a
     create in the create group, because ``CREATE OR REPLACE`` cannot apply the change. See
-    :func:`~alembic_pg_autogen.canonicalize.canonicalize_with_recreated`.
+    :func:`~alembic_pg_autogen.canonicalize.canonicalize_details`.
+
+    *dependencies* orders the view operations. The view drops come dependent view first, over the current edges. The
+    view creates and replaces come referenced view first, over the desired edges. Views without an edge between them
+    keep the ``(schema, name)`` order of the diff.
     """
     views = [_split_recreated(op, recreated) for op in view_ops]
+    drop_views = [(op, recreate) for op, recreate in views if op.action is Action.DROP or recreate]
+    create_views = [(op, recreate) for op, recreate in views if op.action is not Action.DROP]
+    if dependencies is not None:
+        drop_views = _sort_views(drop_views, dependencies.current, referenced_first=False)
+        create_views = _sort_views(create_views, dependencies.desired, referenced_first=True)
     functions = [_split_recreated(op, recreated) for op in function_ops]
     result: list[MigrateOperation] = []
 
@@ -666,10 +693,9 @@ def _order_ops(
             result.append(DropTriggerOp(op.current))
 
     # 2. Drop views (frees functions for removal)
-    for view_op, recreate in views:
-        if view_op.action is Action.DROP or recreate:
-            assert view_op.current is not None
-            result.append(DropViewOp(view_op.current, recreate=recreate))
+    for view_op, recreate in drop_views:
+        assert view_op.current is not None
+        result.append(DropViewOp(view_op.current, recreate=recreate))
 
     # 3. Drop functions
     for function_op, recreate in functions:
@@ -687,7 +713,7 @@ def _order_ops(
             result.append(ReplaceFunctionOp(function_op.current, function_op.desired))
 
     # 5. Create/replace views (must exist before INSTEAD OF triggers reference them)
-    for view_op, recreate in views:
+    for view_op, recreate in create_views:
         if view_op.action is Action.CREATE or recreate:
             assert view_op.desired is not None
             result.append(CreateViewOp(view_op.desired, recreate=recreate))
@@ -713,3 +739,46 @@ _OpT = TypeVar("_OpT", "FunctionOp", "ViewOp")
 def _split_recreated(op: _OpT, recreated: AbstractSet[tuple[str, ...]]) -> tuple[_OpT, bool]:
     """Pair *op* with ``True`` when it replaces an object that the migration must drop and create."""
     return op, op.action is Action.REPLACE and op.current is not None and op.current[:-1] in recreated
+
+
+def _sort_views(
+    ops: Sequence[tuple[ViewOp, bool]],
+    edges: Sequence[tuple[tuple[str, str], tuple[str, str]]],
+    *,
+    referenced_first: bool,
+) -> list[tuple[ViewOp, bool]]:
+    """Sort view operations topologically over *edges*, and break ties by ``(schema, name)``.
+
+    The sort runs over the whole graph, so a view between two operated views still orders them. A cycle cannot occur
+    between PostgreSQL views. If the catalog shows one anyway, the remaining views keep their order.
+    """
+    by_key = {_view_key(op): (op, recreate) for op, recreate in ops}
+    graph: dict[tuple[str, str], set[tuple[str, str]]] = {key: set() for key in by_key}
+    for dependent, referenced in edges:
+        before, after = (referenced, dependent) if referenced_first else (dependent, referenced)
+        graph.setdefault(after, set()).add(before)
+        graph.setdefault(before, set())
+    waiting = {key: len(preceding) for key, preceding in graph.items()}
+    following: dict[tuple[str, str], list[tuple[str, str]]] = {key: [] for key in graph}
+    for key, preceding in graph.items():
+        for other in preceding:
+            following[other].append(key)
+    ready = [key for key, count in waiting.items() if count == 0]
+    heapq.heapify(ready)
+    order: list[tuple[str, str]] = []
+    while ready:
+        key = heapq.heappop(ready)
+        order.append(key)
+        for other in following[key]:
+            waiting[other] -= 1
+            if waiting[other] == 0:
+                heapq.heappush(ready, other)
+    order.extend(sorted(key for key, count in waiting.items() if count > 0))
+    return [by_key[key] for key in order if key in by_key]
+
+
+def _view_key(op: ViewOp) -> tuple[str, str]:
+    """Return the ``(schema, name)`` of the view that *op* changes."""
+    info = op.desired or op.current
+    assert info is not None
+    return info.schema, info.name

@@ -164,6 +164,16 @@ migration does not change makes the upgrade fail with an error that names that o
 and the grants on the object. When you manage grants with `pg_grants`, the migration grants the declared privileges
 again after the create.
 
+### Views that select from other views
+
+A view can select from another view. Autogenerate reads the dependencies between your views from the PostgreSQL catalog.
+The migration creates a referenced view before the views that select from it. The migration drops a dependent view
+before the views that it selects from. Views without a dependency between them keep the order of schema and name.
+
+The order of the strings in `pg_views` does not matter. Autogenerate runs a statement again when it fails because a
+relation that another statement creates does not exist yet. A statement that names a relation that no statement creates
+still raises the PostgreSQL error. Functions and materialized views do not get this order.
+
 ## Check constraints
 
 Alembic detects a named `CHECK` constraint that you add to your models or remove from them. Alembic treats two

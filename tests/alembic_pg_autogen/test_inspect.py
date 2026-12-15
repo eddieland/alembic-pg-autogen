@@ -18,6 +18,7 @@ from alembic_pg_autogen import (
     inspect_functions,
     inspect_indexes,
     inspect_triggers,
+    inspect_view_dependencies,
     inspect_views,
 )
 from alembic_pg_autogen.inspect import _build_schema_filter
@@ -597,3 +598,25 @@ class TestInspectIndexesIntegration:
 
         assert results == []
         assert "Could not normalize the definition" in caplog.text
+
+
+@pytest.mark.integration
+class TestInspectViewDependenciesIntegration:
+    def test_view_over_view_across_schemas(self, pg_conn: Connection):
+        pg_conn.execute(text("CREATE SCHEMA dep_a"))
+        pg_conn.execute(text("CREATE SCHEMA dep_b"))
+        pg_conn.execute(text("CREATE TABLE dep_a.t (x int)"))
+        pg_conn.execute(text("CREATE VIEW dep_a.over_table AS SELECT x FROM dep_a.t"))
+        pg_conn.execute(text("CREATE VIEW dep_b.over_view AS SELECT x FROM dep_a.over_table"))
+
+        edges = inspect_view_dependencies(pg_conn, ["dep_a", "dep_b"])
+
+        assert list(edges) == [(("dep_b", "over_view"), ("dep_a", "over_table"))]
+
+    def test_schema_filter_applies_to_dependent_view(self, pg_conn: Connection):
+        pg_conn.execute(text("CREATE SCHEMA dep_c"))
+        pg_conn.execute(text("CREATE SCHEMA dep_d"))
+        pg_conn.execute(text("CREATE VIEW dep_c.base AS SELECT 1 AS x"))
+        pg_conn.execute(text("CREATE VIEW dep_d.top AS SELECT x FROM dep_c.base"))
+
+        assert list(inspect_view_dependencies(pg_conn, ["dep_c"])) == []

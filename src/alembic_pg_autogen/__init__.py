@@ -42,6 +42,7 @@ from alembic_pg_autogen.inspect import (
     inspect_grants,
     inspect_indexes,
     inspect_triggers,
+    inspect_view_dependencies,
     inspect_views,
 )
 from alembic_pg_autogen.ops import (
@@ -140,6 +141,7 @@ __all__: Final[Sequence[str]] = [
     "inspect_grants",
     "inspect_indexes",
     "inspect_triggers",
+    "inspect_view_dependencies",
     "inspect_views",
     "parse_grants",
     "parse_value_set",

@@ -190,6 +190,30 @@ def inspect_views(conn: Connection, schemas: Sequence[str] | None = None) -> Seq
     return result
 
 
+def inspect_view_dependencies(
+    conn: Connection, schemas: Sequence[str] | None = None
+) -> Sequence[tuple[tuple[str, str], tuple[str, str]]]:
+    """Load the dependencies between regular views from PostgreSQL system catalogs.
+
+    The query reads the ``_RETURN`` rule of each view from ``pg_rewrite`` and its ``pg_depend`` rows. Each result is a
+    ``(dependent, referenced)`` pair, and each side is a ``(schema, name)`` tuple. A view over a table or a materialized
+    view gives no pair.
+
+    Args:
+        conn: An open SQLAlchemy connection.
+        schemas: Optional list of schema names. The filter applies to the dependent view. When *None*, all schemas
+            except ``pg_catalog`` and ``information_schema`` are included.
+
+    Returns:
+        The pairs, sorted.
+    """
+    schema_filter, params = _build_schema_filter(schemas)
+    rows = conn.execute(text(_VIEW_DEPENDENCIES_QUERY.format(schema_filter=schema_filter)), params)
+    result = [((r.schema, r.name), (r.ref_schema, r.ref_name)) for r in rows]
+    log.debug("Inspected %d view dependencies (schemas=%s)", len(result), schemas)
+    return result
+
+
 def inspect_check_constraints(
     conn: Connection,
     schemas: Sequence[str] | None = None,
@@ -430,6 +454,27 @@ _GRANT_ACLS: Final[Mapping[str, tuple[str, str]]] = {
     "default": (_DEFAULT_TABLE_ACL, _DEFAULT_SCHEMA_ACL),
 }
 """The table ACL and the schema ACL expression for each *source* of :func:`inspect_grants`."""
+
+_VIEW_DEPENDENCIES_QUERY = """\
+SELECT DISTINCT
+    n.nspname AS schema,
+    c.relname AS name,
+    rn.nspname AS ref_schema,
+    rc.relname AS ref_name
+FROM pg_catalog.pg_rewrite r
+JOIN pg_catalog.pg_class c ON c.oid = r.ev_class AND c.relkind = 'v'
+JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+JOIN pg_catalog.pg_depend d
+  ON d.classid = 'pg_catalog.pg_rewrite'::regclass
+ AND d.objid = r.oid
+ AND d.refclassid = 'pg_catalog.pg_class'::regclass
+JOIN pg_catalog.pg_class rc ON rc.oid = d.refobjid AND rc.relkind = 'v'
+JOIN pg_catalog.pg_namespace rn ON rn.oid = rc.relnamespace
+WHERE r.rulename = '_RETURN'
+  AND d.refobjid <> r.ev_class
+  AND ({schema_filter})
+ORDER BY 1, 2, 3, 4
+"""
 
 _VIEWS_QUERY = """\
 SELECT

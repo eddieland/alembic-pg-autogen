@@ -17,7 +17,7 @@ from alembic.command import downgrade, revision, upgrade
 from sqlalchemy import MetaData, text
 from sqlalchemy.exc import DBAPIError
 
-from alembic_pg_autogen.canonicalize import canonicalize_with_recreated
+from alembic_pg_autogen.canonicalize import canonicalize_details
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -237,7 +237,7 @@ class TestCanonicalizeRecreated:
         alembic_project.execute(f"CREATE FUNCTION {schema}.f() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$")
 
         with alembic_project.connect() as conn:
-            state, recreated = canonicalize_with_recreated(
+            state, recreated, _ = canonicalize_details(
                 conn,
                 function_ddl=[f"CREATE FUNCTION {schema}.f() RETURNS bigint LANGUAGE sql AS $$ SELECT 1::bigint $$"],
                 view_ddl=[
