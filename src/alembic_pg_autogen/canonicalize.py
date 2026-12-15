@@ -290,6 +290,66 @@ def canonicalize_check_constraints(
     return normalized
 
 
+def canonicalize_server_defaults(
+    conn: Connection,
+    *,
+    schema: str | None,
+    table_name: str,
+    defaults: Mapping[str, str],
+) -> Mapping[str, str | None]:
+    """Canonicalize declared column defaults by applying them to an empty ``TEMP`` copy of the table.
+
+    The function runs ``ALTER TABLE ... ALTER COLUMN ... SET DEFAULT`` on the copy, inside a savepoint, and reads each
+    default back with ``pg_get_expr(adbin, adrelid)``. It then rolls back the savepoint, so the database does not
+    change. ``SET DEFAULT`` stores a parse tree and does not evaluate it. A ``json`` default therefore needs no ``=``
+    operator, and a ``nextval()`` default does not advance its sequence.
+
+    The returned forms compare as strings with :attr:`ServerDefaultInfo.expression
+    <alembic_pg_autogen.inspect.ServerDefaultInfo.expression>`. PostgreSQL stores no default for a literal ``NULL``, so
+    a ``NULL`` default reads back as *None*, as the catalog shows it.
+
+    Args:
+        conn: An open SQLAlchemy connection with an active transaction.
+        schema: Schema qualifying *table_name*, or *None* to resolve it through the connection's ``search_path``.
+        table_name: The table that holds the columns. It must already exist in the database.
+        defaults: Mapping of a column name to the SQL text of its default.
+
+    Returns:
+        A mapping of column name to the canonical default, or *None* when PostgreSQL stores no default. A column whose
+        default PostgreSQL rejects is absent from the result, and the other columns still canonicalize.
+    """
+    if not defaults:
+        return {}
+    preparer = conn.dialect.identifier_preparer
+    applied: list[str] = []
+    result: dict[str, str | None] = {}
+    with _check_probe_clone(conn, schema=schema, table_name=table_name) as table:
+        if table is None:
+            return {}
+        try:
+            for column, default in defaults.items():
+                savepoint = conn.begin_nested()
+                try:
+                    conn.execute(
+                        text(f"ALTER TABLE {table} ALTER COLUMN {preparer.quote(column)} SET DEFAULT {default}")
+                    )
+                except DBAPIError:
+                    savepoint.rollback()
+                    log.warning(
+                        "PostgreSQL rejected the default %r for column %s of %s", default, column, table, exc_info=True
+                    )
+                    continue
+                savepoint.commit()
+                applied.append(column)
+            if applied:
+                rows = conn.execute(text(_SERVER_DEFAULT_PROBE_QUERY), {"table": table, "columns": applied}).all()
+                result = {row.column_name: row.expression for row in rows}
+        except SQLAlchemyError:
+            log.warning("Could not canonicalize server defaults on %s", table, exc_info=True)
+            return {}
+    return result
+
+
 def choose_check_constraint_names(
     conn: Connection,
     *,
@@ -821,6 +881,16 @@ _REAL_TABLE_LOCK_TIMEOUT = "1s"
 
 _UNDEFINED_COLUMN = "42703"
 """The SQLSTATE of an unknown column, which a probe on the real table cannot fix."""
+
+_SERVER_DEFAULT_PROBE_QUERY = """\
+SELECT
+    a.attname AS column_name,
+    pg_catalog.pg_get_expr(ad.adbin, ad.adrelid) AS expression
+FROM pg_catalog.pg_attribute a
+LEFT JOIN pg_catalog.pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
+WHERE a.attrelid = CAST(:table AS regclass)
+  AND a.attname = ANY(:columns)
+"""
 
 _PROBE_QUERY = """\
 SELECT

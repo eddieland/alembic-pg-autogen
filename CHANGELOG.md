@@ -22,6 +22,12 @@ This file lists the changes in each release. Breaking changes before 1.0 have a 
 
 ### Changed
 
+- **Behavior change:** a new plugin, `alembic_pg_autogen.serverdefaults`, compares column server defaults on PostgreSQL.
+  It compares the expressions that PostgreSQL stores and does not run them. It runs without
+  `compare_server_default=True`, so the first run can show defaults that drifted. A `json` default no longer stops
+  autogenerate, a `nextval()` default no longer advances its sequence, and a `NULL` default no longer gives a change on
+  each run. Add `"~alembic_pg_autogen.serverdefaults"` to `autogenerate_plugins` to turn it off
+  ([#67](https://github.com/eddieland/alembic-pg-autogen/issues/67)).
 - `include_name` and `include_object` apply to functions, triggers, and views, with the type strings `"function"`,
   `"trigger"`, and `"view"`. A rejected object gets no create, replace, or drop. **Behavior change:** an
   `include_object` that returns `False` for each type it does not know now also keeps these objects out of the

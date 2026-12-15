@@ -28,8 +28,8 @@ the same savepoint round-trip fixes all three — `'{}'` normalizes to `'{}'::js
 - Register it as its own plugin, `alembic_pg_autogen.serverdefaults`, disableable independently
 
 **Key difference from check constraints**: there the two comparators were disjoint by construction; here they overlap,
-both deciding the same column. Alembic's runs only under `compare_server_default=True`, off by default. Whether to warn,
-defer, or suppress is a design question.
+both deciding the same column. Alembic's runs only under `compare_server_default=True`, off by default. `design.md`
+settles how the two share a column.
 
 ## Non-goals
 
