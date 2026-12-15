@@ -53,7 +53,11 @@ inside ``run_migrations_online()``:
    context.configure(
        connection=connection,
        target_metadata=target_metadata,
-       autogenerate_plugins=["alembic.autogenerate.*", "alembic_pg_autogen.*"],
+       autogenerate_plugins=[
+           "alembic.autogenerate.*",
+           "alembic.autogenerate.checkconstraint_byname",
+           "alembic_pg_autogen.*",
+       ],
        pg_functions=PG_FUNCTIONS,
        pg_triggers=PG_TRIGGERS,
    )
@@ -135,7 +139,11 @@ sentinel means exactly what an absent key means:
    context.configure(
        connection=connection,
        target_metadata=target_metadata,
-       autogenerate_plugins=["alembic.autogenerate.*", "alembic_pg_autogen.*"],
+       autogenerate_plugins=[
+           "alembic.autogenerate.*",
+           "alembic.autogenerate.checkconstraint_byname",
+           "alembic_pg_autogen.*",
+       ],
        pg_functions=PG_FUNCTIONS,
        pg_triggers=PG_TRIGGERS,
        pg_views=IGNORED,  # views are not managed yet, so keep them
@@ -184,9 +192,11 @@ This package augments Alembic
 
 Check constraints are the one area where this package and Alembic both run a comparator. The division of work
 therefore deserves a precise description. This package fills a gap in Alembic's coverage. This package does not
-replace Alembic for check constraints. Keep ``alembic.autogenerate.checkconstraint_byname`` enabled. Alembic 1.19.2
-renamed that plugin to ``alembic.ext.checkconstraint_byname`` and no longer enables it through the
-``alembic.autogenerate.*`` wildcard, so list it explicitly in ``autogenerate_plugins``.
+replace Alembic for check constraints. Keep ``alembic.autogenerate.checkconstraint_byname`` enabled, and list it
+explicitly in ``autogenerate_plugins``. Alembic 1.19.2 renamed the plugin to ``alembic.ext.checkconstraint_byname``.
+The ``alembic.autogenerate.*`` wildcard no longer enables it, but Alembic still accepts the old name. The old name
+therefore works on every Alembic version that this package supports. The new name fails on Alembic 1.19.0 and 1.19.1
+with ``Did not locate plugins``.
 
 .. list-table::
    :header-rows: 1
@@ -301,6 +311,7 @@ This comparison is a separate Alembic plugin. You can disable it and keep suppor
        target_metadata=target_metadata,
        autogenerate_plugins=[
            "alembic.autogenerate.*",
+           "alembic.autogenerate.checkconstraint_byname",
            "alembic_pg_autogen.*",
            "~alembic_pg_autogen.checkconstraints",
        ],
@@ -410,7 +421,11 @@ PostgreSQL cannot run ``CONCURRENTLY`` inside a transaction, and Alembic runs ea
    context.configure(
        connection=connection,
        target_metadata=target_metadata,
-       autogenerate_plugins=["alembic.autogenerate.*", "alembic_pg_autogen.*"],
+       autogenerate_plugins=[
+           "alembic.autogenerate.*",
+           "alembic.autogenerate.checkconstraint_byname",
+           "alembic_pg_autogen.*",
+       ],
        pg_index_concurrently=True,
    )
 
@@ -439,6 +454,7 @@ Index comparison is a separate Alembic plugin. To disable it, exclude the plugin
        target_metadata=target_metadata,
        autogenerate_plugins=[
            "alembic.autogenerate.*",
+           "alembic.autogenerate.checkconstraint_byname",
            "alembic_pg_autogen.*",
            "~alembic_pg_autogen.indexes",
        ],
@@ -462,7 +478,11 @@ Alembic does not compare privileges. Declare table and schema grants as SQL in `
    context.configure(
        connection=connection,
        target_metadata=target_metadata,
-       autogenerate_plugins=["alembic.autogenerate.*", "alembic_pg_autogen.*"],
+       autogenerate_plugins=[
+           "alembic.autogenerate.*",
+           "alembic.autogenerate.checkconstraint_byname",
+           "alembic_pg_autogen.*",
+       ],
        pg_grants=PG_GRANTS,
    )
 
