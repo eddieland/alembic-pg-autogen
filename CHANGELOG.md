@@ -10,6 +10,9 @@ This file lists the changes in each release. Breaking changes before 1.0 have a 
 - View inspection skips views that an extension owns. Before this fix, a declared `pg_views` list emitted `DROP VIEW`
   for the PostGIS views `geometry_columns` and `geography_columns`
   ([#59](https://github.com/eddieland/alembic-pg-autogen/pull/59)).
+- The `autogenerate_plugins` examples list `alembic.autogenerate.checkconstraint_byname`. Without it, Alembic 1.19.2 and
+  later do not detect added and removed named check constraints
+  ([#65](https://github.com/eddieland/alembic-pg-autogen/issues/65)).
 
 ### Changed
 

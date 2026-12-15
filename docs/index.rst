@@ -1,7 +1,8 @@
 alembic-pg-autogen
 ==================
 
-Alembic autogenerate extension for PostgreSQL functions and triggers.
+Alembic autogenerate extension for PostgreSQL functions, procedures, triggers, views, and grants. It also compares
+check constraint expressions and index definitions through PostgreSQL.
 
 `GitHub <https://github.com/eddieland/alembic-pg-autogen>`_ |
 `PyPI <https://pypi.org/project/alembic-pg-autogen/>`_

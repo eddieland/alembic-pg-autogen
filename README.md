@@ -11,7 +11,8 @@
 > **Status: Beta.** The core pipeline is stable. The test suite runs against a real PostgreSQL server. The API may still
 > change before version 1.0. You can use the library in production.
 
-Alembic autogenerate extension for PostgreSQL functions and triggers. You declare your DDL strings, and
+Alembic autogenerate extension for PostgreSQL functions, procedures, triggers, views, and grants. It also compares check
+constraint expressions and index definitions through PostgreSQL. You declare your DDL strings, and
 `alembic revision --autogenerate` writes the `CREATE`, `DROP`, and `CREATE OR REPLACE` statements.
 
 CI runs the test suite on PostgreSQL 14, 15, 16, 17, and 18.
@@ -64,7 +65,11 @@ PG_TRIGGERS = [
 context.configure(
     connection=connection,
     target_metadata=target_metadata,
-    autogenerate_plugins=["alembic.autogenerate.*", "alembic_pg_autogen.*"],
+    autogenerate_plugins=[
+        "alembic.autogenerate.*",
+        "alembic.autogenerate.checkconstraint_byname",
+        "alembic_pg_autogen.*",
+    ],
     pg_functions=PG_FUNCTIONS,
     pg_triggers=PG_TRIGGERS,
 )
@@ -79,6 +84,9 @@ alembic revision --autogenerate -m "add audit function and trigger"
 `autogenerate_plugins` *replaces* Alembic's default value of `["alembic.autogenerate.*"]`. The option does not extend
 the default value. Your list must keep the built-in wildcard next to ours. This package only adds comparators. This
 package never replaces Alembic's comparators, which still handle every table, column, index, and constraint.
+
+The examples also list `alembic.autogenerate.checkconstraint_byname`. Alembic 1.19.2 and later do not enable that plugin
+through the wildcard. See [Check constraints](#check-constraints).
 
 A wrong list fails silently in two directions. Neither direction raises an error:
 
@@ -118,7 +126,11 @@ from alembic_pg_autogen import IGNORED
 context.configure(
     connection=connection,
     target_metadata=target_metadata,
-    autogenerate_plugins=["alembic.autogenerate.*", "alembic_pg_autogen.*"],
+    autogenerate_plugins=[
+        "alembic.autogenerate.*",
+        "alembic.autogenerate.checkconstraint_byname",
+        "alembic_pg_autogen.*",
+    ],
     pg_functions=PG_FUNCTIONS,
     pg_triggers=PG_TRIGGERS,
     pg_views=IGNORED,  # views are not managed yet, so keep them
@@ -140,9 +152,11 @@ constraints with the same name as equal, because it cannot normalize SQL express
 `amount >= 0` to `amount > 0` therefore generates no migration, and the schema drifts.
 
 This package closes that gap for PostgreSQL, and **the gap is all that it closes**. Our comparator augments Alembic's
-comparator. Keep `alembic.autogenerate.checkconstraint_byname` enabled, so that it continues its own work. Alembic
-1.19.2 renamed that plugin to `alembic.ext.checkconstraint_byname` and no longer enables it through the
-`alembic.autogenerate.*` wildcard, so list it explicitly:
+comparator. Keep `alembic.autogenerate.checkconstraint_byname` enabled, so that it continues its own work. List it
+explicitly in `autogenerate_plugins`, as the examples in this README do. Alembic 1.19.2 renamed the plugin to
+`alembic.ext.checkconstraint_byname`. The `alembic.autogenerate.*` wildcard no longer enables it, but Alembic still
+accepts the old name. The old name therefore works on every Alembic version that this package supports. The new name
+fails on Alembic 1.19.0 and 1.19.1 with `Did not locate plugins`.
 
 | Situation                                             | Who handles it                                | Result                                                                                                                      |
 | ----------------------------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -396,7 +410,11 @@ PostgreSQL cannot run `CONCURRENTLY` inside a transaction, and Alembic runs each
 context.configure(
     connection=connection,
     target_metadata=target_metadata,
-    autogenerate_plugins=["alembic.autogenerate.*", "alembic_pg_autogen.*"],
+    autogenerate_plugins=[
+        "alembic.autogenerate.*",
+        "alembic.autogenerate.checkconstraint_byname",
+        "alembic_pg_autogen.*",
+    ],
     pg_index_concurrently=True,
 )
 ```
@@ -438,7 +456,11 @@ PG_GRANTS = [
 context.configure(
     connection=connection,
     target_metadata=target_metadata,
-    autogenerate_plugins=["alembic.autogenerate.*", "alembic_pg_autogen.*"],
+    autogenerate_plugins=[
+        "alembic.autogenerate.*",
+        "alembic.autogenerate.checkconstraint_byname",
+        "alembic_pg_autogen.*",
+    ],
     pg_grants=PG_GRANTS,
 )
 ```
