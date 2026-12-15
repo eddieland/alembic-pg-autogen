@@ -149,6 +149,29 @@ class TestOrderOps:
         assert replace.current is current_fn
         assert replace.desired is desired_fn
 
+    def test_recreated_replace_becomes_drop_and_create(self):
+        current_fn, desired_fn = _fn(name="fn", definition="old"), _fn(name="fn", definition="new")
+        current_view, desired_view = _view(name="v", definition="old"), _view(name="v", definition="new")
+        recreated = {current_fn[:-1], current_view[:-1]}
+
+        ops = _order_ops(
+            [FunctionOp(Action.REPLACE, current_fn, desired_fn)],
+            [],
+            [ViewOp(Action.REPLACE, current_view, desired_view)],
+            recreated,
+        )
+
+        assert [type(op) for op in ops] == [DropViewOp, DropFunctionOp, CreateFunctionOp, CreateViewOp]
+        assert all(
+            isinstance(op, (DropViewOp, DropFunctionOp, CreateFunctionOp, CreateViewOp)) and op.recreate for op in ops
+        )
+        assert [getattr(op, "current", None) or getattr(op, "desired", None) for op in ops] == [
+            current_view,
+            current_fn,
+            desired_fn,
+            desired_view,
+        ]
+
     def test_relative_order_within_a_phase_is_preserved(self):
         first, second = _view(name="a"), _view(name="b")
 

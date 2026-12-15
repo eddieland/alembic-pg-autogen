@@ -64,10 +64,16 @@ def _render_replace_function(_autogen_context: AutogenContext, op: ReplaceFuncti
 
 @renderers.dispatch_for(DropFunctionOp)
 def _render_drop_function(_autogen_context: AutogenContext, op: DropFunctionOp) -> str:
-    """Render a DROP FUNCTION via op.execute()."""
+    """Render a DROP FUNCTION via op.execute().
+
+    The drop half of a drop and create also renders a comment above the statement that says why.
+    """
     import postgast
 
-    return _render_execute(postgast.to_drop(op.current.definition))
+    drop = _render_execute(postgast.to_drop(op.current.definition))
+    if op.recreate:
+        return f"{_RECREATE_FUNCTION_COMMENT}\n{drop}"
+    return drop
 
 
 @renderers.dispatch_for(CreateTriggerOp)
@@ -113,9 +119,14 @@ def _render_drop_view(_autogen_context: AutogenContext, op: DropViewOp) -> str:
     Unlike the other renderers, this one builds DDL from catalog identifiers rather than echoing a definition that
     PostgreSQL already quoted, so the schema and view name go through :data:`_PREPARER`.  Without it a view named
     ``Order Summary`` or ``orderView`` would render a migration that fails at runtime.
+
+    The drop half of a drop and create also renders a comment above the statement that says why.
     """
     qualified = f"{_PREPARER.quote_schema(op.current.schema)}.{_PREPARER.quote(op.current.name)}"
-    return _render_execute(f"DROP VIEW {qualified}")
+    drop = _render_execute(f"DROP VIEW {qualified}")
+    if op.recreate:
+        return f"{_RECREATE_VIEW_COMMENT}\n{drop}"
+    return drop
 
 
 @renderers.dispatch_for(GrantPrivilegesOp)
@@ -261,6 +272,14 @@ def _grant_parts(grants: Sequence[GrantInfo], *, all_privileges: bool) -> tuple[
     return privileges, target, grantee
 
 
+_RECREATE_VIEW_COMMENT: Final = (
+    "# CREATE OR REPLACE VIEW cannot make this change, so the migration drops the view and creates it again.\n"
+    "# The drop also removes the comment on the view and any grant that the migration does not declare again."
+)
+_RECREATE_FUNCTION_COMMENT: Final = (
+    "# CREATE OR REPLACE FUNCTION cannot make this change, so the migration drops the function and creates it again.\n"
+    "# The drop also removes the comment on the function and the grants on it."
+)
 _PRIVILEGE_ORDER: Final = (
     "SELECT",
     "INSERT",

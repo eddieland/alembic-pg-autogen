@@ -146,6 +146,11 @@ class TestDropFunctionOp:
         assert isinstance(rev, CreateFunctionOp)
         assert rev.desired is FN_A
 
+    def test_reverse_keeps_recreate(self):
+        rev = DropFunctionOp(FN_A, recreate=True).reverse()
+        assert rev.recreate
+        assert rev.reverse().recreate
+
     def test_to_diff_tuple(self):
         op = DropFunctionOp(FunctionInfo("public", "old_fn", "text", "…"))
         assert op.to_diff_tuple() == ("drop_function", "public", "old_fn", "text")
@@ -263,6 +268,11 @@ class TestDropViewOp:
         rev = op.reverse()
         assert isinstance(rev, CreateViewOp)
         assert rev.desired is VIEW_A
+
+    def test_reverse_keeps_recreate(self):
+        rev = DropViewOp(VIEW_A, recreate=True).reverse()
+        assert rev.recreate
+        assert rev.reverse().recreate
 
     def test_to_diff_tuple(self):
         op = DropViewOp(ViewInfo("public", "old_view", "…"))
