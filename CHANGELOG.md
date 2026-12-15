@@ -1,0 +1,51 @@
+# Changelog
+
+This file lists the changes in each release. Breaking changes before 1.0 have a note here. The
+[GitHub releases](https://github.com/eddieland/alembic-pg-autogen/releases) list every pull request.
+
+## 0.5.1 (unreleased)
+
+### Fixed
+
+- View inspection skips views that an extension owns. Before this fix, a declared `pg_views` list emitted `DROP VIEW`
+  for the PostGIS views `geometry_columns` and `geography_columns`
+  ([#59](https://github.com/eddieland/alembic-pg-autogen/pull/59)).
+
+### Changed
+
+- The package metadata uses `e@eddie.land` as the author email
+  ([#60](https://github.com/eddieland/alembic-pg-autogen/pull/60)).
+- CI runs the test suite on PostgreSQL 14, 15, 16, 17, and 18
+  ([#66](https://github.com/eddieland/alembic-pg-autogen/issues/66)).
+
+## 0.5.0 (2026-11-03)
+
+- Add the `pg_grants` key. It compares table and schema grants with the PostgreSQL catalog.
+- Compare index definitions (`WHERE` predicate, access method, `INCLUDE` columns, and operator classes) through
+  PostgreSQL.
+- Match unnamed check constraints by their canonical expression.
+- Add a squash command that replaces the start of a revision chain with one revision.
+- `alembic check` fails while the comparator keeps a check constraint.
+
+## 0.4.0 (2026-11-03)
+
+- Support check constraint enums with deferred validation.
+- Add an opt-in rewriter that skips `drop_index` for tables that the same migration drops.
+
+## 0.3.0 (2026-08-27)
+
+- Quote the schema and view identifiers in a rendered `DROP VIEW`.
+
+## 0.2.0 (2026-08-20)
+
+- Add the `IGNORED` sentinel, which leaves an object type unmanaged. An absent key also means `IGNORED`.
+- Compare check constraint expressions through PostgreSQL.
+- Register the operation renderers when the package is imported.
+
+## 0.1.0 (2026-07-22)
+
+- Add PostgreSQL views.
+
+## 0.0.4 (2026-02-26) and earlier
+
+- First releases, with functions and triggers.
