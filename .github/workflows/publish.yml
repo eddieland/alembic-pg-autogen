@@ -1,11 +1,12 @@
 name: Publish to PyPI
 
-# A published release on GitHub starts this workflow, and so does the Tag workflow, by hand on the tag it creates. A run
-# on a tag publishes the package to PyPI. A run started by hand on a branch runs the checks and the build, and publishes
-# nothing.
+# Pushing a `v*` tag starts this workflow: the Tag workflow, which pushes it as a GitHub App once its run is approved,
+# a tag pushed by hand, or a release published in the GitHub UI with a new tag. A run on a tag publishes the package to
+# PyPI, then creates the GitHub release if there is none. A run started by hand on a branch runs the checks and the
+# build, and publishes nothing.
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*"]
   workflow_dispatch: # Enable manual trigger.
 
 jobs:
@@ -62,9 +63,8 @@ jobs:
         # which uses twine. If desired, replace `uv publish` with:
         # uses: pypa/gh-action-pypi-publish@release/v1
 
-  # The Tag workflow starts this workflow by hand on the tag it creates, since a tag its token creates sends no event.
-  # Then no release exists yet: this job makes it, with GitHub's generated notes, once the package is on PyPI. When a
-  # published release started the run, the release exists and this job leaves it as it is.
+  # Once the package is on PyPI, the tag gets a GitHub release with GitHub's generated notes. A release published in
+  # the UI already exists, and this job leaves it as it is.
   release:
     needs: build-and-publish
     if: github.ref_type == 'tag'
