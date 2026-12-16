@@ -1,5 +1,8 @@
 name: Publish to PyPI
 
+# A published release on GitHub starts this workflow, and so does the Tag workflow, by hand on the tag it creates. A run
+# on a tag publishes the package to PyPI. A run started by hand on a branch runs the checks and the build, and publishes
+# nothing.
 on:
   release:
     types: [published]
@@ -53,7 +56,36 @@ jobs:
         run: uv build
 
       - name: Publish to PyPI
+        if: github.ref_type == 'tag'
         run: uv publish --trusted-publishing always
         # Although uv is newer and faster, the "official" publishing option is the one from PyPA,
         # which uses twine. If desired, replace `uv publish` with:
         # uses: pypa/gh-action-pypi-publish@release/v1
+
+  # The Tag workflow starts this workflow by hand on the tag it creates, since a tag its token creates sends no event.
+  # Then no release exists yet: this job makes it, with GitHub's generated notes, once the package is on PyPI. When a
+  # published release started the run, the release exists and this job leaves it as it is.
+  release:
+    needs: build-and-publish
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # Create the release.
+    steps:
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "Release $TAG exists; leaving it as it is."
+          else
+            # A tag with a letter after its numbers, such as v1.0.0rc1, is a prerelease.
+            prerelease=()
+            if [[ ${TAG#v} =~ [a-z] ]]; then
+              prerelease=(--prerelease)
+            fi
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --generate-notes \
+              "${prerelease[@]}"
+          fi
