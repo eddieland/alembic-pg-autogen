@@ -591,3 +591,98 @@ canonicalizes the other indexes.
 - **WHEN** the creation of the temporary copy fails
 - **THEN** a warning is logged and the function returns an empty mapping
 - **AND** no exception propagates
+
+### Requirement: Drop and execute again when CREATE OR REPLACE cannot apply
+
+`canonicalize` SHALL execute each function statement and each view statement in its own nested savepoint. A function
+statement can fail with SQLSTATE `42P13`, and a view statement can fail with SQLSTATE `42P16`. Then `canonicalize` SHALL
+drop the existing object with `CASCADE` and execute the statement again. It SHALL then execute the earlier statements of
+the same object type again. Every other error SHALL raise unchanged.
+
+#### Scenario: View column removed
+
+- **WHEN** the view `v AS SELECT a, b FROM t` exists and `view_ddl` declares `v AS SELECT a FROM t`
+- **THEN** `canonicalize` does not raise
+- **AND** the returned view `v` has the column `a` only
+- **AND** the database still holds the old view after the call
+
+#### Scenario: Function return type changed
+
+- **WHEN** the function `f() RETURNS integer` exists and `function_ddl` declares `f() RETURNS bigint`
+- **THEN** `canonicalize` does not raise
+
+#### Scenario: The drop fails
+
+- **WHEN** the drop of the existing object fails
+- **THEN** `canonicalize` raises the original error of the statement
+
+#### Scenario: Other errors
+
+- **WHEN** a view statement fails with another SQLSTATE, for example an undefined column
+- **THEN** `canonicalize` raises that error
+
+### Requirement: Report the recreated objects
+
+The module SHALL provide `canonicalize_details()`. It SHALL take the arguments of `canonicalize` and return a
+`CanonicalDetails`. Its `state` field SHALL hold the `CanonicalState`. Its `recreated` field SHALL hold a set of
+identities. The set SHALL hold each existing view and function that the drop or its cascade created again. A view
+identity is `(schema, name)`. A function identity is `(schema, name, identity_args)`. `CanonicalState` SHALL keep three
+fields.
+
+#### Scenario: Only recreated objects
+
+- **WHEN** the declared statements change view `v` with a removed column, add a column at the end of view `w`, and
+  change the return type of function `f()`
+- **THEN** the set is `{(schema, "v"), (schema, "f", "")}`
+
+### Requirement: Declaration order of views does not matter
+
+`canonicalize` SHALL execute the view statements in passes. A view statement that fails with SQLSTATE `42P01` SHALL wait
+for the next pass. When a pass applies no statement, `canonicalize` SHALL raise the error of the first statement that
+still fails. Every other error SHALL raise on the first pass.
+
+#### Scenario: Dependent view declared first
+
+- **WHEN** `view_ddl` declares `a_report AS SELECT x FROM z_base` before `z_base AS SELECT 1 AS x`
+- **THEN** `canonicalize` does not raise
+
+#### Scenario: Cascade drops a chain declared dependent view first
+
+- **WHEN** views `a_top`, `b_mid`, and `c_low` form a chain, `view_ddl` declares them in that order, and `c_low` needs a
+  drop
+- **THEN** the drop of `c_low` with `CASCADE` removes `b_mid` and `a_top`
+- **AND** `canonicalize` executes `b_mid` again before `a_top`, and does not raise
+
+#### Scenario: Statement fails after the drop
+
+- **WHEN** a view statement needs a drop, and the cascade removes a view that the new definition selects from
+- **THEN** the nested savepoint rolls back, and the statement waits for the next pass
+
+#### Scenario: Relation that no statement creates
+
+- **WHEN** a view statement selects from a relation that no statement creates
+- **THEN** `canonicalize` raises the PostgreSQL error of that statement
+
+### Requirement: Report the desired view dependencies
+
+`canonicalize_details()` SHALL return a `CanonicalDetails` with a `view_dependencies` field. The field SHALL hold the
+edges that `inspect_view_dependencies` reads in the savepoint after the view statements run.
+
+#### Scenario: Edges inside the savepoint
+
+- **WHEN** `view_ddl` declares `a_report AS SELECT x FROM z_base` and `z_base AS SELECT 1 AS x`
+- **THEN** `view_dependencies` holds `((schema, "a_report"), (schema, "z_base"))`
+
+### Requirement: Canonicalize column defaults
+
+The module SHALL provide `canonicalize_server_defaults(conn, *, schema, table_name, defaults, types=None)`. It SHALL
+apply each default with `ALTER COLUMN ... SET DEFAULT` to an empty `TEMP` copy of the table in a savepoint. It SHALL
+read each stored default with `pg_get_expr(adbin, adrelid)`. It SHALL then run `ROLLBACK TO SAVEPOINT`. For a column in
+*types*, it SHALL change the column type of the copy before it sets the default. A default that PostgreSQL stores as no
+default SHALL map to *None*. A default that PostgreSQL rejects SHALL be absent from the result.
+
+#### Scenario: Round trip
+
+- **WHEN** the defaults are `'{}'` on a `json` column, `nextval('s')`, `NULL`, and a call to a missing function
+- **THEN** the result is `'{}'::json`, `nextval('s'::regclass)`, and *None*, and the missing function is absent
+- **AND** the table has no default after the call

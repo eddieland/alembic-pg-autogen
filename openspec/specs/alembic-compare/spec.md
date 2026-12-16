@@ -320,3 +320,120 @@ SHALL name the object and mention `include_schemas`.
 - **WHEN** `pg_grants` declares `GRANT SELECT ON sales.o TO app` and `include_schemas` is not set
 - **THEN** the comparator logs a warning that names `TABLE sales.o`
 - **AND** it emits no operation for that grant
+
+### Requirement: Recreated objects become a drop and a create
+
+`_order_ops` SHALL take the set of recreated identities. A `REPLACE` of a view or function in the set SHALL become two
+operations. The drop group SHALL hold a `DropViewOp` or `DropFunctionOp` with `recreate=True`. The create group SHALL
+hold a `CreateViewOp` or `CreateFunctionOp` with `recreate=True`. A `REPLACE` of any other object SHALL stay a replace
+operation.
+
+#### Scenario: View column removed
+
+- **WHEN** the view `v AS SELECT a, b FROM t` exists and `pg_views` declares `v AS SELECT a FROM t`
+- **THEN** `upgrade()` holds `DROP VIEW` for `v` before the create of the new definition
+- **AND** `downgrade()` drops the new view before it creates the old one
+- **AND** a second autogenerate after the upgrade produces no operations
+
+#### Scenario: Compatible changes
+
+- **WHEN** a declared view only adds a column at the end, or a declared function only changes its body
+- **THEN** the migration holds one `CREATE OR REPLACE` statement and no `DROP`
+
+### Requirement: Grants on a recreated view
+
+When `pg_grants` is managed, the current grants of a recreated view SHALL become implicit `RevokePrivilegesOp`
+operations. The comparator SHALL emit the declared grants on the view as `GRANT` operations after the `CREATE VIEW`. The
+upgrade SHALL execute no `REVOKE` for the view.
+
+#### Scenario: Declared grant kept
+
+- **WHEN** a role holds `SELECT` on view `v`, `pg_grants` declares the same grant, and the change recreates `v`
+- **THEN** `upgrade()` holds `GRANT SELECT` on `v` after the create
+- **AND** the role holds the privilege after the upgrade
+- **AND** the role holds the privilege on the old view after the downgrade
+
+### Requirement: Triggers on a recreated view
+
+The comparator SHALL drop each current trigger on a recreated view before the `DROP VIEW`. It SHALL create each declared
+trigger on the view after the `CREATE VIEW`. These operations SHALL replace the trigger operations of the diff for the
+view.
+
+#### Scenario: Unchanged trigger kept
+
+- **WHEN** an `INSTEAD OF` trigger exists on view `v`, `pg_triggers` declares the same trigger, and the change recreates
+  `v`
+- **THEN** `upgrade()` holds `DROP TRIGGER` before `DROP VIEW` and `CREATE TRIGGER` after the create
+- **AND** the trigger exists after the upgrade and after the downgrade
+
+### Requirement: Order view operations by their dependencies
+
+The view create group holds `CREATE`, `REPLACE`, and the create of a recreated view. The comparator SHALL sort this
+group over the desired edges, referenced view first. It SHALL sort the view drop group over the current edges, dependent
+view first. Views without a dependency between them SHALL keep the `(schema, name)` order. The position of the view
+groups relative to functions and triggers SHALL not change.
+
+#### Scenario: New views
+
+- **WHEN** `pg_views` declares `a_report AS SELECT x FROM z_base` and `z_base AS SELECT 1 AS x` on an empty schema
+- **THEN** `upgrade()` creates `z_base` before `a_report`
+- **AND** `downgrade()` drops `a_report` before `z_base`
+
+#### Scenario: Removed views
+
+- **WHEN** view `z_report` selects from view `a_base`, and `pg_views` is empty
+- **THEN** `upgrade()` drops `z_report` before `a_base`
+
+#### Scenario: Replace that removes a reference to a dropped view
+
+- **WHEN** view `z_report` selects from view `a_base`, and `pg_views` declares only `z_report AS SELECT 2 AS x`
+- **THEN** `upgrade()` replaces `z_report` before it drops `a_base`
+- **AND** `downgrade()` creates `a_base` before it replaces `z_report`
+
+#### Scenario: Independent views
+
+- **WHEN** no view selects from another view
+- **THEN** the view operations keep the `(schema, name)` order
+
+### Requirement: Alembic filters for functions, triggers, and views
+
+The comparator SHALL call the Alembic filters for each function, trigger, and view. The type strings SHALL be
+`"function"`, `"trigger"`, and `"view"`. The name SHALL be the object name without a schema. `parent_names` SHALL hold
+`schema_name`, with `None` for the default schema. A trigger SHALL also get `table_name`.
+
+The calls SHALL match the Alembic calls for tables:
+
+- `include_name` SHALL get each database object.
+- `include_object` SHALL get each declared object with `reflected=False`. `compare_to` SHALL be the database object of
+  the same identity, or `None`.
+- `include_object` SHALL get each database object with no declared counterpart, with `reflected=True` and
+  `compare_to=None`.
+
+The comparator SHALL remove a rejected object from both sides of the comparison. It SHALL log one warning for each
+rejected declared object. An object type that is not managed SHALL call no filter.
+
+#### Scenario: Keep an undeclared function
+
+- **WHEN** the database holds functions `keep_me()` and `drop_me()`, `pg_functions=[]`, and `include_name` returns
+  `False` for type `"function"` and name `keep_me`
+- **THEN** the migration holds a `DROP FUNCTION` for `drop_me` only
+
+#### Scenario: Trigger parent names
+
+- **WHEN** `pg_triggers` is managed and a trigger exists on table `t`
+- **THEN** `include_name` receives `table_name="t"` in `parent_names`
+
+#### Scenario: Declared object with a database counterpart
+
+- **WHEN** the database holds function `f()` and `pg_functions` declares `f()` with another body
+- **THEN** `include_object` gets one call for `f`, with `reflected=False` and the database `f()` as `compare_to`
+
+#### Scenario: Declared object rejected
+
+- **WHEN** `include_object` rejects a declared function
+- **THEN** the comparator emits no operation for it and logs one warning that names it
+
+#### Scenario: Unmanaged type
+
+- **WHEN** `pg_functions` is absent
+- **THEN** no filter receives the type `"function"`
