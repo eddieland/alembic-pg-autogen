@@ -80,6 +80,32 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
+      # The first `## ` heading of CHANGELOG.md names the next release, such as `## 0.6.1 (unreleased)`. A tag for
+      # another version stops the run here, before the tag exists. A heading with a date in place of `unreleased`
+      # passes too. A prerelease tag such as v1.0.0rc1 is checked as 1.0.0.
+      - name: Check the tag against CHANGELOG.md
+        env:
+          TAG: ${{ steps.choose.outputs.tag }}
+        run: |
+          heading=$(grep -m 1 '^## ' CHANGELOG.md || true)
+          heading_re='^## ([0-9]+\.[0-9]+\.[0-9]+) \((unreleased|[0-9]{4}-[0-9]{2}-[0-9]{2})\)$'
+          if [[ ! $heading =~ $heading_re ]]; then
+            echo "::error::The first heading of CHANGELOG.md is '$heading'. It must look like '## 1.2.3 (unreleased)'."
+            exit 1
+          fi
+          changelog_version=${BASH_REMATCH[1]}
+          if [[ ! $TAG =~ ^v([0-9]+\.[0-9]+\.[0-9]+) ]]; then
+            echo "::error::The tag $TAG does not start with vMAJOR.MINOR.PATCH, so it cannot match CHANGELOG.md."
+            exit 1
+          fi
+          tag_version=${BASH_REMATCH[1]}
+          if [[ $tag_version != "$changelog_version" ]]; then
+            echo "::error::CHANGELOG.md names the next release $changelog_version, but this run would create $TAG." \
+              "Change the heading '$heading', or run again with another bump or tag."
+            exit 1
+          fi
+          echo "The tag $TAG matches '$heading' in CHANGELOG.md."
+
       # Made last, so nothing else in the job holds it. It can write contents in this repository only.
       - name: Create the App's token
         id: app
