@@ -77,6 +77,21 @@ class ServerDefaultInfo(NamedTuple):
     expression: str
 
 
+class GeneratedColumnInfo(NamedTuple):
+    """A generated column as stored in the PostgreSQL catalog.
+
+    The identity is ``(schema, table_name, column_name)``. ``expression`` is the ``pg_get_expr(adbin, adrelid)`` deparse
+    of the generation expression, for example ``(a * 2)``. ``stored`` is *True* for a ``STORED`` column and *False* for a
+    ``VIRTUAL`` column (PostgreSQL 18 and later).
+    """
+
+    schema: str
+    table_name: str
+    column_name: str
+    expression: str
+    stored: bool
+
+
 class IndexInfo(NamedTuple):
     """A PostgreSQL index as stored in the system catalog.
 
@@ -303,6 +318,46 @@ def inspect_server_defaults(
         for r in conn.execute(query, params)
     ]
     log.debug("Inspected %d server defaults (schemas=%s, tables=%s)", len(result), schemas, table_names)
+    return result
+
+
+def inspect_generated_columns(
+    conn: Connection,
+    schemas: Sequence[str] | None = None,
+    table_names: Sequence[str] | None = None,
+) -> Sequence[GeneratedColumnInfo]:
+    """Load the generation expressions of generated columns from ``pg_attrdef`` in one query.
+
+    The query reads each expression with ``pg_get_expr(adbin, adrelid)``. :func:`canonicalize_generation_expressions
+    <alembic_pg_autogen.canonicalize.canonicalize_generation_expressions>` reads declared expressions through the same
+    deparse, so the two compare as strings. The query reads tables and partitioned tables only.
+
+    Args:
+        conn: An open SQLAlchemy connection.
+        schemas: Schemas to inspect. When *None*, every schema except ``pg_catalog`` and ``information_schema``.
+        table_names: Tables to restrict the query to. When *None*, all tables are included.
+
+    Returns:
+        A sequence of :class:`GeneratedColumnInfo` instances, one per generated column.
+    """
+    schema_filter, params = _build_schema_filter(schemas)
+    if table_names is not None:
+        table_filter = "c.relname = ANY(:table_names)"
+        params["table_names"] = list(table_names)
+    else:
+        table_filter = "true"
+    query = text(_GENERATED_COLUMNS_QUERY.format(schema_filter=schema_filter, table_filter=table_filter))
+    result = [
+        GeneratedColumnInfo(
+            schema=r.schema,
+            table_name=r.table_name,
+            column_name=r.column_name,
+            expression=r.expression,
+            stored=r.stored,
+        )
+        for r in conn.execute(query, params)
+    ]
+    log.debug("Inspected %d generated columns (schemas=%s, tables=%s)", len(result), schemas, table_names)
     return result
 
 
@@ -580,6 +635,25 @@ JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
 WHERE c.relkind IN ('r', 'p', 'f')
   AND NOT a.attisdropped
   AND a.attgenerated = ''
+  AND ({schema_filter})
+  AND ({table_filter})
+ORDER BY n.nspname, c.relname, a.attname
+"""
+
+_GENERATED_COLUMNS_QUERY: Final = """\
+SELECT
+    n.nspname AS schema,
+    c.relname AS table_name,
+    a.attname AS column_name,
+    pg_catalog.pg_get_expr(ad.adbin, ad.adrelid) AS expression,
+    a.attgenerated = 's' AS stored
+FROM pg_catalog.pg_attrdef ad
+JOIN pg_catalog.pg_attribute a ON a.attrelid = ad.adrelid AND a.attnum = ad.adnum
+JOIN pg_catalog.pg_class c ON c.oid = ad.adrelid
+JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+WHERE c.relkind IN ('r', 'p')
+  AND NOT a.attisdropped
+  AND a.attgenerated <> ''
   AND ({schema_filter})
   AND ({table_filter})
 ORDER BY n.nspname, c.relname, a.attname

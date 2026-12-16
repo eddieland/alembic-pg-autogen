@@ -358,6 +358,72 @@ def canonicalize_server_defaults(
     return result
 
 
+def canonicalize_generation_expressions(
+    conn: Connection,
+    *,
+    schema: str | None,
+    table_name: str,
+    expressions: Mapping[str, str],
+    types: Mapping[str, str],
+) -> Mapping[str, str]:
+    """Canonicalize declared generation expressions by adding them to an empty ``TEMP`` copy of the table.
+
+    For each column, the function adds a ``STORED`` generated column with the declared type and expression to the copy,
+    inside a savepoint. It reads the stored expression with ``pg_get_expr(adbin, adrelid)``, and then rolls the
+    savepoint back. The copy has no rows, so PostgreSQL evaluates no expression. The returned forms compare as strings
+    with :attr:`GeneratedColumnInfo.expression <alembic_pg_autogen.inspect.GeneratedColumnInfo.expression>`.
+
+    Args:
+        conn: An open SQLAlchemy connection with an active transaction.
+        schema: Schema qualifying *table_name*, or *None* to resolve it through the connection's ``search_path``.
+        table_name: The table that holds the columns. It must already exist in the database.
+        expressions: Mapping of a column name to the SQL text of its generation expression.
+        types: Mapping of a column name to the SQL text of its type. Each column in *expressions* needs an entry.
+
+    Returns:
+        A mapping of column name to the canonical expression. A column whose expression PostgreSQL rejects is absent
+        from the result, and the other columns still canonicalize. When the copy cannot be created, the result is empty.
+    """
+    if not expressions:
+        return {}
+    probe = conn.dialect.identifier_preparer.quote(_GENERATED_PROBE_COLUMN)
+    result: dict[str, str] = {}
+    with _check_probe_clone(conn, schema=schema, table_name=table_name) as table:
+        if table is None:
+            return {}
+        try:
+            for column, expression in expressions.items():
+                savepoint = conn.begin_nested()
+                try:
+                    conn.execute(
+                        text(
+                            escape_bind_colons(
+                                f"ALTER TABLE {table} ADD COLUMN {probe} {types[column]} "
+                                + f"GENERATED ALWAYS AS ({expression}) STORED"
+                            )
+                        )
+                    )
+                    row = conn.execute(
+                        text(_SERVER_DEFAULT_PROBE_QUERY), {"table": table, "columns": [_GENERATED_PROBE_COLUMN]}
+                    ).one()
+                except DBAPIError:
+                    log.warning(
+                        "PostgreSQL rejected the generation expression %r for column %s of %s",
+                        expression,
+                        column,
+                        table,
+                        exc_info=True,
+                    )
+                    continue
+                finally:
+                    savepoint.rollback()
+                result[column] = row.expression
+        except SQLAlchemyError:
+            log.warning("Could not canonicalize generation expressions on %s", table, exc_info=True)
+            return {}
+    return result
+
+
 def choose_check_constraint_names(
     conn: Connection,
     *,
@@ -889,6 +955,9 @@ _REAL_TABLE_LOCK_TIMEOUT: Final = "1s"
 
 _UNDEFINED_COLUMN: Final = "42703"
 """The SQLSTATE of an unknown column, which a probe on the real table cannot fix."""
+
+_GENERATED_PROBE_COLUMN: Final = "alembic_pg_autogen_generated_probe"
+"""The name of the column that :func:`canonicalize_generation_expressions` adds to the copy of the table."""
 
 _SERVER_DEFAULT_PROBE_QUERY: Final = """\
 SELECT

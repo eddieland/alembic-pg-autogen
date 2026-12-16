@@ -465,6 +465,55 @@ def _restore_op(
     return CreateCheckConstraintNotValidOp(constraint_name, table_name, expression, schema=schema)
 
 
+class SetGenerationExpressionOp(MigrateOperation):
+    """Change the expression of a generated column with ``ALTER TABLE ... ALTER COLUMN ... SET EXPRESSION AS``.
+
+    PostgreSQL 17 added ``SET EXPRESSION``. For a ``STORED`` column, PostgreSQL rewrites the table under an ``ACCESS
+    EXCLUSIVE`` lock. *expression* and *existing_expression* are SQL text. The reverse sets *existing_expression* again.
+    """
+
+    table_name: str
+    column_name: str
+    expression: str
+    existing_expression: str
+    schema: str | None
+    stored: bool
+
+    def __init__(
+        self,
+        table_name: str,
+        column_name: str,
+        expression: str,
+        existing_expression: str,
+        *,
+        schema: str | None = None,
+        stored: bool = True,
+    ) -> None:
+        self.table_name = table_name
+        self.column_name = column_name
+        self.expression = expression
+        self.existing_expression = existing_expression
+        self.schema = schema
+        self.stored = stored
+
+    @override
+    def reverse(self) -> SetGenerationExpressionOp:
+        """Reverse sets the old expression again."""
+        return SetGenerationExpressionOp(
+            self.table_name,
+            self.column_name,
+            self.existing_expression,
+            self.expression,
+            schema=self.schema,
+            stored=self.stored,
+        )
+
+    @override
+    def to_diff_tuple(self) -> tuple[str, str | None, str, str, str]:
+        """Return a hashable tuple for debugging and comparison."""
+        return ("set_generation_expression", self.schema, self.table_name, self.column_name, self.expression)
+
+
 class NoOp(MigrateOperation):
     """An operation that executes nothing.
 

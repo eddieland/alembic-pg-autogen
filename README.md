@@ -526,6 +526,31 @@ example is `now()` and `CURRENT_TIMESTAMP`. Write the default in the form that `
 Server default comparison is a separate plugin. To disable it, add `"~alembic_pg_autogen.serverdefaults"` to
 `autogenerate_plugins`.
 
+## Generated columns
+
+Alembic emits no operation when the expression of a generated column changes. With `compare_server_default=True`, it
+logs `Computed default ... cannot be modified`. It compares the two expressions as text, so an expression that did not
+change can also give that warning.
+
+This package compares the expressions through PostgreSQL. It adds your expression to an empty `TEMP` copy of the table,
+reads it back with `pg_get_expr()`, and discards the copy. It compares the result with the database expression. A
+changed expression gives this operation on PostgreSQL 17 and later:
+
+```python
+op.execute("ALTER TABLE t ALTER COLUMN b SET EXPRESSION AS (a * 3)")
+```
+
+The downgrade sets the old expression. For a `STORED` column, PostgreSQL rewrites the table under an `ACCESS EXCLUSIVE`
+lock. The `alembic_pg_autogen.warnings` plugin writes a comment above the operation for this.
+
+The comparator emits no operation and logs a warning in these cases. You must drop and add the column in the migration:
+
+- The server is PostgreSQL 16 or earlier. These versions have no `SET EXPRESSION`.
+- A column becomes generated, or stops being generated.
+
+Generated column comparison is a separate plugin. To disable it, add `"~alembic_pg_autogen.generated"` to
+`autogenerate_plugins`.
+
 ## Warnings for operations to review
 
 Two schemas do not show whether some changes are safe. Autogenerate emits an operation for each of them, and you must
@@ -541,9 +566,14 @@ The plugin checks these operations in the upgrade:
 
 - `op.drop_column` on a table that also gets `op.add_column`: this can be a rename. A drop and an add lose the data. Use
   `op.alter_column(..., new_column_name=...)` for a rename.
+- `op.drop_table` in a schema that also gets `op.create_table`: this can be a rename. A drop and a create lose the data.
+  Use `op.rename_table()` for a rename.
 - `op.add_column` with `nullable=False`, no identity or computed value, and no server default value: the add fails if
   the table has rows. A `FetchedValue()` marker and a `NULL` default give no value.
 - `op.alter_column` with a new type: PostgreSQL can rewrite the table under an `ACCESS EXCLUSIVE` lock.
+- `op.alter_column` with `nullable=False` on a nullable column: the statement fails if a row holds `NULL`. PostgreSQL
+  scans the table under an `ACCESS EXCLUSIVE` lock.
+- `SET EXPRESSION` on a `STORED` generated column: PostgreSQL rewrites the table under an `ACCESS EXCLUSIVE` lock.
 
 The plugin also logs each warning, and a summary line, on the `alembic_pg_autogen.review_warnings` logger at the
 `WARNING` level. The warnings never fail a run, and they do not change the operations.
