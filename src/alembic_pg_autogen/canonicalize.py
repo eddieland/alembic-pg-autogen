@@ -955,7 +955,7 @@ def _execute_replacing(
     return dropped
 
 
-def _object_oids(conn: Connection) -> dict[tuple[str, ...], int]:
+def _object_oids(conn: Connection) -> Mapping[tuple[str, ...], int]:
     """Map the identity of each view and function in the catalog to its OID.
 
     A dropped and created object gets a new OID. :func:`canonicalize_with_recreated` compares two snapshots to find
