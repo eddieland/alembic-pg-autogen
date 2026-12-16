@@ -11,6 +11,7 @@ from alembic.operations.ops import CreateCheckConstraintOp
 from sqlalchemy import text
 from sqlalchemy.dialects.postgresql.base import PGDialect
 
+from alembic_pg_autogen.canonicalize import escape_bind_colons
 from alembic_pg_autogen.ops import (
     AlterGrantOptionOp,
     CreateCheckConstraintNotValidOp,
@@ -29,6 +30,7 @@ from alembic_pg_autogen.ops import (
     ReplaceTriggerOp,
     ReplaceViewOp,
     RevokePrivilegesOp,
+    SetGenerationExpressionOp,
     ValidateConstraintOp,
 )
 
@@ -172,6 +174,22 @@ def _render_validate_constraint(_autogen_context: AutogenContext, op: ValidateCo
     if op.schema is not None:
         table = f"{_PREPARER.quote_schema(op.schema)}.{table}"
     return _render_execute(f"ALTER TABLE {table} VALIDATE CONSTRAINT {_PREPARER.quote(op.constraint_name)}")
+
+
+@renderers.dispatch_for(SetGenerationExpressionOp)
+def _render_set_generation_expression(_autogen_context: AutogenContext, op: SetGenerationExpressionOp) -> str:
+    """Render an ALTER TABLE ... ALTER COLUMN ... SET EXPRESSION AS via op.execute().
+
+    The identifiers go through :data:`_PREPARER` as in :func:`_render_validate_constraint`. ``op.execute()`` reads the
+    SQL through :func:`~sqlalchemy.text`, so each colon that would start a bind parameter is escaped.
+    """
+    table = _PREPARER.quote(op.table_name)
+    if op.schema is not None:
+        table = f"{_PREPARER.quote_schema(op.schema)}.{table}"
+    column = _PREPARER.quote(op.column_name)
+    return _render_execute(
+        escape_bind_colons(f"ALTER TABLE {table} ALTER COLUMN {column} SET EXPRESSION AS ({op.expression})")
+    )
 
 
 @renderers.dispatch_for(CreateCheckConstraintTextOp)

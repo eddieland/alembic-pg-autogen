@@ -11,6 +11,10 @@ since the last release. A change that can break existing code has a **Breaking:*
 - The `alembic_pg_autogen.warnings` plugin warns about two more operations. A `drop_table` next to a `create_table` in
   the same schema can be a renamed table. An `alter_column` that sets `NOT NULL` fails if a row holds `NULL`
   ([#88](https://github.com/eddieland/alembic-pg-autogen/issues/88)).
+- The `alembic_pg_autogen.generated` plugin compares the expressions of generated columns through PostgreSQL. On
+  PostgreSQL 17 and later, a changed expression gives `ALTER TABLE ... ALTER COLUMN ... SET EXPRESSION`. It replaces the
+  text comparison of Alembic for generated columns. That comparison gave false warnings for expressions that did not
+  change ([#89](https://github.com/eddieland/alembic-pg-autogen/issues/89)).
 
 ## 0.6.0 (2026-12-16)
 

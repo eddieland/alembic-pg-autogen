@@ -19,6 +19,7 @@ log the warning at the `WARNING` level. It SHALL escape each character in the wa
 - An `alter_column` that changes the column type.
 - A `drop_table` in a schema that also gets a `create_table` in the same upgrade.
 - An `alter_column` that sets `nullable=False` on a column that is not already `NOT NULL`.
+- A `SET EXPRESSION` on a `STORED` generated column.
 
 #### Scenario: Possible rename
 
@@ -49,6 +50,11 @@ log the warning at the `WARNING` level. It SHALL escape each character in the wa
 
 - **WHEN** the model changes column `t.n` from nullable to `nullable=False`
 - **THEN** the comment above `op.alter_column` says that the statement fails if a row holds `NULL`
+
+#### Scenario: New expression for a stored generated column
+
+- **WHEN** the model changes the expression of the `STORED` generated column `t.b`
+- **THEN** the comment above the `SET EXPRESSION` operation names the table rewrite and the `ACCESS EXCLUSIVE` lock
 
 #### Scenario: Column that needs no review
 
