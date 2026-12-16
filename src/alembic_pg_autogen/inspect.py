@@ -64,6 +64,19 @@ class CheckConstraintInfo(NamedTuple):
     validated: bool = True
 
 
+class ServerDefaultInfo(NamedTuple):
+    """A column default as stored in the PostgreSQL catalog.
+
+    The identity is ``(schema, table_name, column_name)``. ``expression`` is the ``pg_get_expr(adbin, adrelid)`` deparse
+    of the stored parse tree, for example ``nextval('s'::regclass)``.
+    """
+
+    schema: str
+    table_name: str
+    column_name: str
+    expression: str
+
+
 class IndexInfo(NamedTuple):
     """A PostgreSQL index as stored in the system catalog.
 
@@ -253,6 +266,43 @@ def inspect_check_constraints(
         for r in rows
     ]
     log.debug("Inspected %d check constraints (schemas=%s, tables=%s)", len(result), schemas, table_names)
+    return result
+
+
+def inspect_server_defaults(
+    conn: Connection,
+    schemas: Sequence[str] | None = None,
+    table_names: Sequence[str] | None = None,
+) -> Sequence[ServerDefaultInfo]:
+    """Load the column defaults from ``pg_attrdef`` in one query.
+
+    The query reads each default with ``pg_get_expr(adbin, adrelid)``. :func:`canonicalize_server_defaults
+    <alembic_pg_autogen.canonicalize.canonicalize_server_defaults>` reads declared defaults through the same deparse, so
+    the two compare as strings. The query does not evaluate a default.
+
+    The result omits generated columns and dropped columns. It reads tables, partitioned tables, and foreign tables
+    only. It includes tables that an extension owns, because Alembic compares those tables when the metadata has them.
+
+    Args:
+        conn: An open SQLAlchemy connection.
+        schemas: Schemas to inspect. When *None*, every schema except ``pg_catalog`` and ``information_schema``.
+        table_names: Tables to restrict the query to. When *None*, all tables are included.
+
+    Returns:
+        A sequence of :class:`ServerDefaultInfo` instances, one per column default.
+    """
+    schema_filter, params = _build_schema_filter(schemas)
+    if table_names is not None:
+        table_filter = "c.relname = ANY(:table_names)"
+        params["table_names"] = list(table_names)
+    else:
+        table_filter = "true"
+    query = text(_SERVER_DEFAULTS_QUERY.format(schema_filter=schema_filter, table_filter=table_filter))
+    result = [
+        ServerDefaultInfo(schema=r.schema, table_name=r.table_name, column_name=r.column_name, expression=r.expression)
+        for r in conn.execute(query, params)
+    ]
+    log.debug("Inspected %d server defaults (schemas=%s, tables=%s)", len(result), schemas, table_names)
     return result
 
 
@@ -515,6 +565,24 @@ WHERE con.contype = 'c'
         AND d.deptype = 'e'
   )
 ORDER BY n.nspname, c.relname, con.conname
+"""
+
+_SERVER_DEFAULTS_QUERY: Final = """\
+SELECT
+    n.nspname AS schema,
+    c.relname AS table_name,
+    a.attname AS column_name,
+    pg_catalog.pg_get_expr(ad.adbin, ad.adrelid) AS expression
+FROM pg_catalog.pg_attrdef ad
+JOIN pg_catalog.pg_attribute a ON a.attrelid = ad.adrelid AND a.attnum = ad.adnum
+JOIN pg_catalog.pg_class c ON c.oid = ad.adrelid
+JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+WHERE c.relkind IN ('r', 'p', 'f')
+  AND NOT a.attisdropped
+  AND a.attgenerated = ''
+  AND ({schema_filter})
+  AND ({table_filter})
+ORDER BY n.nspname, c.relname, a.attname
 """
 
 _INDEXES_QUERY = """\

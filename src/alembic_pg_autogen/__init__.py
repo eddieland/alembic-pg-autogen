@@ -9,6 +9,7 @@ from alembic.runtime.plugins import Plugin as _Plugin
 import alembic_pg_autogen.compare as _compare_mod
 import alembic_pg_autogen.compare_check_constraints as _compare_check_constraints_mod
 import alembic_pg_autogen.compare_indexes as _compare_indexes_mod
+import alembic_pg_autogen.compare_server_defaults as _compare_server_defaults_mod
 
 # Imported for its side effect: the module body registers the ``renderers.dispatch_for`` handlers for every op in
 # ``alembic_pg_autogen.ops``.  Without it Alembic raises "no dispatch function for object" while rendering the
@@ -23,6 +24,7 @@ from alembic_pg_autogen.canonicalize import (
     canonicalize_functions,
     canonicalize_grants,
     canonicalize_indexes,
+    canonicalize_server_defaults,
     canonicalize_triggers,
     canonicalize_views,
     choose_check_constraint_names,
@@ -35,6 +37,7 @@ from alembic_pg_autogen.inspect import (
     FunctionInfo,
     GrantInfo,
     IndexInfo,
+    ServerDefaultInfo,
     TriggerInfo,
     ViewInfo,
     current_schema,
@@ -42,6 +45,7 @@ from alembic_pg_autogen.inspect import (
     inspect_functions,
     inspect_grants,
     inspect_indexes,
+    inspect_server_defaults,
     inspect_triggers,
     inspect_view_dependencies,
     inspect_views,
@@ -80,6 +84,7 @@ from alembic_pg_autogen.value_sets import (
 _Plugin.setup_plugin_from_module(_compare_mod, "alembic_pg_autogen.compare")
 _Plugin.setup_plugin_from_module(_compare_check_constraints_mod, "alembic_pg_autogen.checkconstraints")
 _Plugin.setup_plugin_from_module(_compare_indexes_mod, "alembic_pg_autogen.indexes")
+_Plugin.setup_plugin_from_module(_compare_server_defaults_mod, "alembic_pg_autogen.serverdefaults")
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -111,6 +116,7 @@ __all__: Final[Sequence[str]] = [
     "IGNORED",
     "Ignored",
     "IndexInfo",
+    "ServerDefaultInfo",
     "NoOp",
     "ReplaceFunctionOp",
     "ReplaceTriggerOp",
@@ -126,6 +132,7 @@ __all__: Final[Sequence[str]] = [
     "ViewOp",
     "canonicalize",
     "canonicalize_check_constraints",
+    "canonicalize_server_defaults",
     "canonicalize_functions",
     "canonicalize_grants",
     "canonicalize_indexes",
@@ -139,6 +146,7 @@ __all__: Final[Sequence[str]] = [
     "diff",
     "diff_grants",
     "inspect_check_constraints",
+    "inspect_server_defaults",
     "inspect_functions",
     "inspect_grants",
     "inspect_indexes",

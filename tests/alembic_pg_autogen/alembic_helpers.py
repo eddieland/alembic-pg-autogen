@@ -103,6 +103,7 @@ autogenerate_plugins = config.attributes.get("autogenerate_plugins") or ["alembi
 process_revision_directives = config.attributes.get("process_revision_directives")
 include_object = config.attributes.get("include_object")
 include_name = config.attributes.get("include_name")
+compare_server_default = config.attributes.get("compare_server_default", False)
 
 
 def run_migrations_online() -> None:
@@ -114,6 +115,7 @@ def run_migrations_online() -> None:
             process_revision_directives=process_revision_directives,
             include_object=include_object,
             include_name=include_name,
+            compare_server_default=compare_server_default,
             **pg_opts,
         )
         with context.begin_transaction():

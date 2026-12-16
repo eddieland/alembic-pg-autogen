@@ -100,8 +100,8 @@ A wrong list fails silently in two directions. Neither direction raises an error
 To confirm what a run loaded, set `logging.getLogger("alembic.runtime.plugins").setLevel(logging.INFO)`. Each included
 plugin logs one `setting up autogenerate plugin ...` line. A correct configuration logs lines from **both** namespaces.
 It logs several `alembic.autogenerate.*` entries, above all `schemas` and `tables`, which drive the diff. It also logs
-`alembic_pg_autogen.compare`, `alembic_pg_autogen.checkconstraints`, and `alembic_pg_autogen.indexes`. Lines from one
-namespace only mean that your list is missing the other wildcard.
+`alembic_pg_autogen.compare`, `alembic_pg_autogen.checkconstraints`, `alembic_pg_autogen.indexes`, and
+`alembic_pg_autogen.serverdefaults`. Lines from one namespace only mean that your list is missing the other wildcard.
 
 ## What gets managed
 
@@ -496,6 +496,34 @@ for invalid indexes when a migration runs without supervision.
 
 The comparator skips indexes that implement a primary key, unique, or exclusion constraint. The constraint owns such an
 index, and Alembic compares the constraint.
+
+## Server defaults
+
+Alembic compares server defaults only with `compare_server_default=True`. On PostgreSQL it then compares the two
+defaults as values, with `SELECT <database default> = <model default>`. Three things go wrong:
+
+- A `json`, `xml`, `point`, or `polygon` default has no `=` operator. The comparison raises and stops autogenerate.
+- A `nextval()` default runs to compare it, so the sequence advances.
+- `server_default=text("NULL")` gives an `alter_column` on every run. PostgreSQL stores no default for `NULL`.
+
+This package compares the expressions instead. It applies your default to an empty `TEMP` copy of the table with
+`ALTER COLUMN ... SET DEFAULT`. It reads the stored default with `pg_get_expr()`, and then discards the copy. It reads
+the database default through the same function. `SET DEFAULT` stores the expression and does not run it. When the column
+type also changes, the copy gets the new type first. A changed default gives Alembic's own
+`op.alter_column(..., server_default=...)`. When PostgreSQL rejects your default on the copy, the package logs a warning
+and emits the change.
+
+The comparator runs on PostgreSQL whether `compare_server_default` is `True` or `False`. It replaces the value
+comparison of Alembic for each column that it compares. It leaves these columns to Alembic:
+
+- A column with a callable `compare_server_default`. Your function decides.
+- A computed column, an identity column, and the `SERIAL` column of a table.
+
+Two defaults that PostgreSQL stores as different expressions give a change, even when they give the same value. An
+example is `now()` and `CURRENT_TIMESTAMP`. Write the default in the form that `pg_get_expr()` shows to stop the change.
+
+Server default comparison is a separate plugin. To disable it, add `"~alembic_pg_autogen.serverdefaults"` to
+`autogenerate_plugins`.
 
 ## Grants
 
