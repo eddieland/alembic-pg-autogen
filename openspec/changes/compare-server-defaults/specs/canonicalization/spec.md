@@ -2,10 +2,11 @@
 
 ### Requirement: Canonicalize column defaults
 
-The module SHALL provide `canonicalize_server_defaults(conn, *, schema, table_name, defaults)`. It SHALL apply each
-default with `ALTER COLUMN ... SET DEFAULT` to an empty `TEMP` copy of the table in a savepoint, read it back with
-`pg_get_expr(adbin, adrelid)`, and roll back the savepoint. A default that PostgreSQL stores as no default SHALL map to
-*None*. A default that PostgreSQL rejects SHALL be absent from the result.
+The module SHALL provide `canonicalize_server_defaults(conn, *, schema, table_name, defaults, types=None)`. It SHALL
+apply each default with `ALTER COLUMN ... SET DEFAULT` to an empty `TEMP` copy of the table in a savepoint. It SHALL
+read each stored default with `pg_get_expr(adbin, adrelid)`. It SHALL then run `ROLLBACK TO SAVEPOINT`. For a column in
+*types*, it SHALL change the column type of the copy before it sets the default. A default that PostgreSQL stores as no
+default SHALL map to *None*. A default that PostgreSQL rejects SHALL be absent from the result.
 
 #### Scenario: Round trip
 

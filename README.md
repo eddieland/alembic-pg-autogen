@@ -500,9 +500,11 @@ defaults as values, with `SELECT <database default> = <model default>`. Three th
 - `server_default=text("NULL")` gives an `alter_column` on every run. PostgreSQL stores no default for `NULL`.
 
 This package compares the expressions instead. It applies your default to an empty `TEMP` copy of the table with
-`ALTER COLUMN ... SET DEFAULT`, reads it back with `pg_get_expr()`, and rolls back. It reads the database default
-through the same function. `SET DEFAULT` stores the expression and does not run it. A changed default gives Alembic's
-own `op.alter_column(..., server_default=...)`.
+`ALTER COLUMN ... SET DEFAULT`. It reads the stored default with `pg_get_expr()`, and then discards the copy. It reads
+the database default through the same function. `SET DEFAULT` stores the expression and does not run it. When the column
+type also changes, the copy gets the new type first. A changed default gives Alembic's own
+`op.alter_column(..., server_default=...)`. When PostgreSQL rejects your default on the copy, the package logs a warning
+and emits the change.
 
 The comparator runs on PostgreSQL whether `compare_server_default` is `True` or `False`. It replaces the value
 comparison of Alembic for each column that it compares. It leaves these columns to Alembic:

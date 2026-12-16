@@ -28,7 +28,7 @@ Options that we rejected:
 ### D2: The comparator runs when `compare_server_default` is `False`
 
 A `FIRST` comparator in the `postgresql` qualifier runs before Alembic's `STOP`. The proposal asks for activation
-without configuration. Users turn it off with `"~alembic_pg_autogen.serverdefaults"` in `autogenerate_plugins`. The
+without configuration. Users disable it with `"~alembic_pg_autogen.serverdefaults"` in `autogenerate_plugins`. The
 CHANGELOG marks this as a behavior change.
 
 ### D3: Some columns stay with Alembic
@@ -49,11 +49,9 @@ becomes a quoted literal. When this text equals the catalog text, the comparator
 ### D5: The round trip runs on an empty `TEMP` copy of the table
 
 `canonicalize_server_defaults()` reuses the copy that check constraints use (`CREATE TEMP TABLE ... (LIKE ...)`). A
-default cannot reference a column, so the copy always gives the real table's form. A rejected default logs a warning and
-gives no operation.
+default cannot reference a column, so the copy always gives the real table's form. When the column type changes, the
+copy gets the new type first. A rejected default logs a warning and gives the operation, so the change stays visible.
 
 ## Risks
 
-- **A default and a type change on one column.** The copy has the current column type. The canonical default can then
-  differ from the form after the type change, and the next run shows one more `alter_column`.
 - **Expressions with equal values.** `now()` and `CURRENT_TIMESTAMP` give a change, as the proposal states.

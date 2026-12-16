@@ -296,43 +296,51 @@ def canonicalize_server_defaults(
     schema: str | None,
     table_name: str,
     defaults: Mapping[str, str],
+    types: Mapping[str, str] | None = None,
 ) -> Mapping[str, str | None]:
     """Canonicalize declared column defaults by applying them to an empty ``TEMP`` copy of the table.
 
-    The function runs ``ALTER TABLE ... ALTER COLUMN ... SET DEFAULT`` on the copy, inside a savepoint, and reads each
-    default back with ``pg_get_expr(adbin, adrelid)``. It then rolls back the savepoint, so the database does not
-    change. ``SET DEFAULT`` stores a parse tree and does not evaluate it. A ``json`` default therefore needs no ``=``
-    operator, and a ``nextval()`` default does not advance its sequence.
+    The function runs ``ALTER TABLE ... ALTER COLUMN ... SET DEFAULT`` on the copy, inside a savepoint. It reads each
+    stored default with ``pg_get_expr(adbin, adrelid)``. Then it runs ``ROLLBACK TO SAVEPOINT``, so the database does
+    not change. ``SET DEFAULT`` stores a parse tree and does not evaluate it. A ``json`` default therefore needs no
+    ``=`` operator. A ``nextval()`` default does not advance its sequence.
 
     The returned forms compare as strings with :attr:`ServerDefaultInfo.expression
-    <alembic_pg_autogen.inspect.ServerDefaultInfo.expression>`. PostgreSQL stores no default for a literal ``NULL``, so
-    a ``NULL`` default reads back as *None*, as the catalog shows it.
+    <alembic_pg_autogen.inspect.ServerDefaultInfo.expression>`. PostgreSQL stores no default for a literal ``NULL``.
+    A ``NULL`` default therefore returns *None*, as the catalog shows it.
 
     Args:
         conn: An open SQLAlchemy connection with an active transaction.
         schema: Schema qualifying *table_name*, or *None* to resolve it through the connection's ``search_path``.
         table_name: The table that holds the columns. It must already exist in the database.
         defaults: Mapping of a column name to the SQL text of its default.
+        types: Mapping of a column name to the SQL text of a new column type. The copy changes the column to this type
+            before it sets the default. A column without an entry keeps the type of the real table.
 
     Returns:
         A mapping of column name to the canonical default, or *None* when PostgreSQL stores no default. A column whose
-        default PostgreSQL rejects is absent from the result, and the other columns still canonicalize.
+        default PostgreSQL rejects is absent from the result, and the other columns still canonicalize. When the copy
+        cannot be created, the result is empty.
     """
     if not defaults:
         return {}
+    types = types or {}
     preparer = conn.dialect.identifier_preparer
     applied: list[str] = []
-    result: dict[str, str | None] = {}
+    result: Mapping[str, str | None] = {}
     with _check_probe_clone(conn, schema=schema, table_name=table_name) as table:
         if table is None:
             return {}
         try:
             for column, default in defaults.items():
+                quoted = preparer.quote(column)
+                statements = [f"ALTER TABLE {table} ALTER COLUMN {quoted} SET DEFAULT {default}"]
+                if column in types:
+                    statements.insert(0, f"ALTER TABLE {table} ALTER COLUMN {quoted} TYPE {types[column]} USING NULL")
                 savepoint = conn.begin_nested()
                 try:
-                    conn.execute(
-                        text(f"ALTER TABLE {table} ALTER COLUMN {preparer.quote(column)} SET DEFAULT {default}")
-                    )
+                    for statement in statements:
+                        conn.execute(text(escape_bind_colons(statement)))
                 except DBAPIError:
                     savepoint.rollback()
                     log.warning(
@@ -882,7 +890,7 @@ _REAL_TABLE_LOCK_TIMEOUT = "1s"
 _UNDEFINED_COLUMN = "42703"
 """The SQLSTATE of an unknown column, which a probe on the real table cannot fix."""
 
-_SERVER_DEFAULT_PROBE_QUERY = """\
+_SERVER_DEFAULT_PROBE_QUERY: Final = """\
 SELECT
     a.attname AS column_name,
     pg_catalog.pg_get_expr(ad.adbin, ad.adrelid) AS expression
