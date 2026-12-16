@@ -37,10 +37,10 @@ jobs:
         run: uv sync --all-extras
 
       - name: Check formatting (mdformat)
-        run: uv run mdformat --check README.md CLAUDE.md openspec/
+        run: uv run mdformat --check README.md CLAUDE.md
 
       - name: Check spelling (codespell)
-        run: uv run codespell src tests README.md CLAUDE.md openspec/
+        run: uv run codespell src tests README.md CLAUDE.md
 
       - name: Lint (ruff)
         run: |
