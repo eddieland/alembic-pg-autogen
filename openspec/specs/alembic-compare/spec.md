@@ -216,8 +216,8 @@ keys that do not closely resemble one SHALL be left alone, and no unrecognized k
 
 #### Scenario: Unrelated option is not reported
 
-- **WHEN** `autogen_context.opts` contains a `pg_` key that does not closely resemble `pg_functions`, `pg_triggers`, or
-  `pg_views` — for example another plugin's option
+- **WHEN** `autogen_context.opts` contains a `pg_` key that does not closely resemble `pg_functions`, `pg_triggers`,
+  `pg_views`, or `pg_grants` (for example, the option of another plugin)
 - **THEN** the comparator logs no warning for it
 
 #### Scenario: Typos are reported even when nothing is managed

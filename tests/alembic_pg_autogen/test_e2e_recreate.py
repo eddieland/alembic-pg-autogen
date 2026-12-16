@@ -20,7 +20,7 @@ from sqlalchemy.exc import DBAPIError
 from alembic_pg_autogen.canonicalize import canonicalize_details
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Generator, Sequence
 
     from sqlalchemy.engine import Engine
 
@@ -52,7 +52,7 @@ def _downgrade_body(content: str) -> str:
     return content.split("def downgrade()")[1]
 
 
-def _view_columns(project: AlembicProject, name: str) -> list[tuple[str, str]]:
+def _view_columns(project: AlembicProject, name: str) -> Sequence[tuple[str, str]]:
     with project.connect() as conn:
         rows = conn.execute(
             text(
@@ -74,6 +74,18 @@ def _function_result(project: AlembicProject, name: str) -> str:
             ),
             {"schema": project.schema, "name": name},
         ).scalar_one()
+
+
+def _trigger_events(project: AlembicProject) -> Sequence[tuple[str, str]]:
+    with project.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT trigger_name, event_manipulation FROM information_schema.triggers"
+                " WHERE event_object_schema = :schema AND event_object_table = 'v'"
+            ),
+            {"schema": project.schema},
+        )
+        return [(row[0], row[1]) for row in rows]
 
 
 @pytest.fixture
@@ -101,7 +113,7 @@ class TestRecreateView:
         ],
         ids=["column-removed", "column-renamed", "column-retyped"],
     )
-    def test_drop_and_create(self, alembic_project: AlembicProject, query: str, columns: list[tuple[str, str]]):
+    def test_drop_and_create(self, alembic_project: AlembicProject, query: str, columns: Sequence[tuple[str, str]]):
         schema = alembic_project.schema
         alembic_project.execute(f"CREATE TABLE {schema}.t (a int, b int)")
         alembic_project.execute(f"CREATE VIEW {schema}.v AS SELECT a, b FROM {schema}.t")
@@ -164,11 +176,43 @@ class TestRecreateView:
         assert (
             body.index("op.execute('DROP VIEW") < body.index("op.execute('CREATE OR REPLACE VIEW") < body.index(grant)
         )
-        assert "REVOKE" not in body
-        upgrade(alembic_project.config, "head")
+        assert "op.execute('REVOKE" not in body
+        cfg = alembic_project.config
+        upgrade(cfg, "head")
+        privilege = text(f"SELECT has_table_privilege('{reader}', '{schema}.v', 'SELECT')")
         with alembic_project.connect() as conn:
-            assert conn.execute(text(f"SELECT has_table_privilege('{reader}', '{schema}.v', 'SELECT')")).scalar_one()
+            assert conn.execute(privilege).scalar_one()
         assert "op.execute" not in _autogenerate(alembic_project, **attrs)
+
+        downgrade(cfg, "base")
+        assert _view_columns(alembic_project, "v") == [("a", "integer"), ("b", "integer")]
+        with alembic_project.connect() as conn:
+            assert conn.execute(privilege).scalar_one()
+
+    @pytest.mark.parametrize("changed", [False, True], ids=["same-trigger", "changed-trigger"])
+    def test_trigger_on_the_view_is_created_again(self, alembic_project: AlembicProject, changed: bool):
+        schema = alembic_project.schema
+        alembic_project.execute(f"CREATE TABLE {schema}.t (a int, b int)")
+        alembic_project.execute(f"CREATE VIEW {schema}.v AS SELECT a, b FROM {schema}.t")
+        alembic_project.execute(
+            f"CREATE FUNCTION {schema}.ins() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$"
+        )
+        trigger = f"CREATE TRIGGER tr INSTEAD OF INSERT ON {schema}.v FOR EACH ROW EXECUTE FUNCTION {schema}.ins()"
+        alembic_project.execute(trigger)
+        new_trigger = trigger.replace("INSERT", "UPDATE") if changed else trigger
+        attrs = {"pg_views": [f"CREATE VIEW {schema}.v AS SELECT a FROM {schema}.t"], "pg_triggers": [new_trigger]}
+
+        content = _autogenerate(alembic_project, **attrs)
+
+        body = _upgrade_body(content)
+        assert body.index("DROP TRIGGER") < body.index("op.execute('DROP VIEW") < body.index("CREATE TRIGGER")
+        cfg = alembic_project.config
+        upgrade(cfg, "head")
+        assert _trigger_events(alembic_project) == [("tr", "UPDATE" if changed else "INSERT")]
+        assert "op.execute" not in _autogenerate(alembic_project, **attrs)
+
+        downgrade(cfg, "base")
+        assert _trigger_events(alembic_project) == [("tr", "INSERT")]
 
 
 @pytest.mark.integration
