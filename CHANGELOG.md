@@ -3,7 +3,7 @@
 This file lists the changes in each release. Breaking changes before 1.0 have a note here. The
 [GitHub releases](https://github.com/eddieland/alembic-pg-autogen/releases) list every pull request.
 
-## 0.5.1 (unreleased)
+## 0.6.0 (unreleased)
 
 ### Fixed
 
