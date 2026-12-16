@@ -105,7 +105,7 @@ jobs:
           fail_ci_if_error: false
 
   # The build job runs the suite on PostgreSQL 18 (the default of --pg-version). This job runs the whole suite on the
-  # older supported major versions, with one Python version, because the canonical forms that the server prints
+  # older supported major versions, with one Python version. The canonical forms that the server prints
   # (pg_get_functiondef, pg_get_viewdef, pg_get_expr) can change between major versions.
   #
   # pg_dump must be at least as new as the server. A newer pg_dump writes settings and syntax that an older server

@@ -60,6 +60,13 @@ def canonicalize(
     DDL executes in dependency order: functions first (standalone), then views (may reference functions), then triggers
     (may reference functions and INSTEAD OF triggers may be on views).
 
+    PostgreSQL rejects ``CREATE OR REPLACE`` for some changes to an existing object. A view cannot remove, rename,
+    reorder, or retype a column (SQLSTATE ``42P16``). A function cannot change its return type, an ``OUT`` parameter,
+    or an input parameter name (SQLSTATE ``42P13``). For these errors, the function drops the existing object with
+    ``CASCADE`` and executes the statement again. Then it executes the earlier statements of the same object type
+    again, because the cascade can remove them. :func:`canonicalize_with_recreated` also returns the objects that a
+    migration must drop and create. Every other error raises.
+
     An object type passed as :data:`~alembic_pg_autogen.IGNORED` is skipped entirely: no DDL is executed for it and its
     catalog is not read back, so the corresponding :class:`CanonicalState` field is empty.
 
@@ -76,6 +83,27 @@ def canonicalize(
     Raises:
         sqlalchemy.exc.DBAPIError: If any DDL statement is invalid.
     """
+    state, _ = canonicalize_with_recreated(
+        conn, function_ddl=function_ddl, view_ddl=view_ddl, trigger_ddl=trigger_ddl, schemas=schemas
+    )
+    return state
+
+
+def canonicalize_with_recreated(
+    conn: Connection,
+    *,
+    function_ddl: Sequence[str] | Ignored = (),
+    view_ddl: Sequence[str] | Ignored = (),
+    trigger_ddl: Sequence[str] | Ignored = (),
+    schemas: Sequence[str] | None = None,
+) -> tuple[CanonicalState, AbstractSet[tuple[str, ...]]]:
+    """Run :func:`canonicalize` and also return the identities of the objects that it dropped and created.
+
+    A view identity is ``(schema, name)``, as in ``ViewInfo[:-1]``. A function identity is
+    ``(schema, name, identity_args)``, as in ``FunctionInfo[:-1]``. For a changed object in this set, a migration must
+    use ``DROP`` and ``CREATE``, because ``CREATE OR REPLACE`` cannot apply the change. :class:`CanonicalState` keeps
+    its three fields, so the set is a separate return value.
+    """
     function_stmts = _declared(function_ddl)
     view_stmts = _declared(view_ddl)
     trigger_stmts = _declared(trigger_ddl)
@@ -91,14 +119,18 @@ def canonicalize(
     views: Sequence[ViewInfo] = ()
     triggers: Sequence[TriggerInfo] = ()
 
+    recreated: AbstractSet[tuple[str, ...]] = frozenset()
     savepoint = conn.begin_nested()
     try:
-        for ddl in function_stmts:
-            conn.execute(text(postgast.ensure_or_replace(ddl)))
-        for ddl in view_stmts:
-            conn.execute(text(postgast.ensure_or_replace(ddl)))
+        before: dict[tuple[str, ...], int] = {}
+        dropped = _execute_replacing(conn, function_stmts, _CANNOT_REPLACE_FUNCTION, before)
+        dropped = _execute_replacing(conn, view_stmts, _CANNOT_REPLACE_VIEW, before) or dropped
         for ddl in trigger_stmts:
             conn.execute(text(postgast.ensure_or_replace(ddl)))
+        if dropped:
+            after = _object_oids(conn)
+            recreated = frozenset(key for key, oid in before.items() if after.get(key, oid) != oid)
+            log.info("Declared DDL dropped and created these objects in the savepoint: %s", sorted(recreated))
 
         if function_ddl is not IGNORED:
             functions = inspect_functions(conn, schemas)
@@ -117,7 +149,7 @@ def canonicalize(
     if trigger_stmts and not triggers:
         log.warning("Canonicalization produced no triggers despite %d trigger DDL statements", len(trigger_stmts))
 
-    return CanonicalState(functions=functions, triggers=triggers, views=views)
+    return CanonicalState(functions=functions, triggers=triggers, views=views), recreated
 
 
 def canonicalize_functions(
@@ -877,6 +909,88 @@ class _ProbeOutcome(Enum):
     """Rejected by the server for a reason that the real table may not share, such as a row type of the copy."""
 
 
+def _execute_replacing(
+    conn: Connection, statements: Sequence[str], sqlstate: str, before: dict[tuple[str, ...], int]
+) -> bool:
+    """Execute each statement as ``CREATE OR REPLACE``, and drop the existing object when PostgreSQL rejects the change.
+
+    Each statement runs in its own nested savepoint. When it fails with *sqlstate*, the function drops the object with
+    ``CASCADE`` and executes the statement again. Before the first drop, the function fills an empty *before* with
+    :func:`_object_oids`. ``CREATE OR REPLACE`` keeps the OID of an object, so the earlier statements do not change
+    the snapshot. The cascade can remove an object that an earlier statement created,
+    so the earlier statements run again. They are idempotent because of ``OR REPLACE``. When the drop fails, for
+    example because the object does not exist, the original error raises. Every other error raises unchanged.
+
+    Returns:
+        ``True`` when the function dropped at least one object.
+    """
+    import postgast
+
+    dropped = False
+    for index, ddl in enumerate(statements):
+        statement = text(postgast.ensure_or_replace(ddl))
+        attempt = conn.begin_nested()
+        try:
+            conn.execute(statement)
+        except DBAPIError as exc:
+            attempt.rollback()
+            if _sqlstate(exc) != sqlstate:
+                raise
+            if not before:
+                before.update(_object_oids(conn))
+            drop = conn.begin_nested()
+            try:
+                conn.execute(text(f"{postgast.to_drop(ddl)} CASCADE"))
+            except DBAPIError:
+                drop.rollback()
+                raise exc from None
+            drop.commit()
+            log.debug("Dropped the existing object of %r, because CREATE OR REPLACE cannot change it", ddl)
+            conn.execute(statement)
+            for earlier in statements[:index]:
+                conn.execute(text(postgast.ensure_or_replace(earlier)))
+            dropped = True
+        else:
+            attempt.commit()
+    return dropped
+
+
+def _object_oids(conn: Connection) -> Mapping[tuple[str, ...], int]:
+    """Map the identity of each view and function in the catalog to its OID.
+
+    A dropped and created object gets a new OID. :func:`canonicalize_with_recreated` compares two snapshots to find
+    the objects that a drop and its cascade created again.
+    """
+    return {tuple(row.identity): row.oid for row in conn.execute(text(_OBJECT_OIDS_QUERY))}
+
+
+_OBJECT_OIDS_QUERY: Final = """\
+SELECT c.oid, ARRAY[n.nspname::text, c.relname::text] AS identity
+FROM pg_catalog.pg_class c
+JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+WHERE c.relkind = 'v'
+  AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+UNION ALL
+SELECT p.oid, ARRAY[n.nspname::text, p.proname::text, pg_catalog.pg_get_function_identity_arguments(p.oid)] AS identity
+FROM pg_catalog.pg_proc p
+JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+WHERE p.prokind IN ('f', 'p')
+  AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+"""
+"""Read the identity and the OID of each view and function, in the forms of ``ViewInfo[:-1]`` and ``FunctionInfo[:-1]``."""
+
+_CANNOT_REPLACE_VIEW: Final = "42P16"
+"""SQLSTATE ``invalid_table_definition``, from ``CREATE OR REPLACE VIEW`` that changes an existing column."""
+
+_CANNOT_REPLACE_FUNCTION: Final = "42P13"
+"""SQLSTATE ``invalid_function_definition``, from ``CREATE OR REPLACE FUNCTION`` that changes the result type."""
+
+
+def _sqlstate(exc: DBAPIError) -> str | None:
+    """Return the SQLSTATE of a database error, from psycopg (``sqlstate``) or psycopg2 (``pgcode``)."""
+    return getattr(exc.orig, "sqlstate", None) or getattr(exc.orig, "pgcode", None)
+
+
 def _execute_probe(
     conn: Connection, statement: str, expression: str, table: str, *, last_attempt: bool
 ) -> _ProbeOutcome:
@@ -893,8 +1007,7 @@ def _execute_probe(
         log.debug("Check expression probe failure for %r on %s", expression, table, exc_info=True)
         outcome = _ProbeOutcome.REJECTED
         if isinstance(exc, DBAPIError):
-            sqlstate = getattr(exc.orig, "sqlstate", None) or getattr(exc.orig, "pgcode", None)
-            if sqlstate != _UNDEFINED_COLUMN and not last_attempt:
+            if _sqlstate(exc) != _UNDEFINED_COLUMN and not last_attempt:
                 outcome = _ProbeOutcome.RETRY
         if outcome is _ProbeOutcome.REJECTED:
             log.warning("Could not probe check expression %r on %s: %s", expression, table, _first_line(exc))

@@ -115,6 +115,15 @@ class TestRenderDropFunction:
         result = _render_drop_function(_ctx(), op)
         assert result == "op.execute('DROP FUNCTION public.old_fn(int, text)')"
 
+    def test_recreate_adds_a_comment(self):
+        ddl = "CREATE FUNCTION audit.cleanup() RETURNS void LANGUAGE sql AS $$ SELECT 1 $$"
+        op = DropFunctionOp(FunctionInfo("audit", "cleanup", "", ddl), recreate=True)
+        result = _render_drop_function(_ctx(), op)
+        *comment, statement = result.splitlines()
+        assert comment[0].startswith("# CREATE OR REPLACE FUNCTION cannot make this change")
+        assert all(line.startswith("# ") for line in comment)
+        assert statement == "op.execute('DROP FUNCTION audit.cleanup()')"
+
     def test_no_args(self):
         ddl = "CREATE FUNCTION audit.cleanup() RETURNS void LANGUAGE sql AS $$ SELECT 1 $$"
         op = DropFunctionOp(FunctionInfo("audit", "cleanup", "", ddl))
@@ -200,6 +209,14 @@ class TestRenderDropView:
         op = DropViewOp(ViewInfo("public", "old_view", "CREATE OR REPLACE VIEW …"))
         result = _render_drop_view(_ctx(), op)
         assert result == "op.execute('DROP VIEW public.old_view')"
+
+    def test_recreate_adds_a_comment(self):
+        op = DropViewOp(ViewInfo("public", "v", "CREATE OR REPLACE VIEW …"), recreate=True)
+        result = _render_drop_view(_ctx(), op)
+        *comment, statement = result.splitlines()
+        assert comment[0].startswith("# CREATE OR REPLACE VIEW cannot make this change")
+        assert all(line.startswith("# ") for line in comment)
+        assert statement == "op.execute('DROP VIEW public.v')"
 
     def test_drop_view_non_default_schema(self):
         op = DropViewOp(ViewInfo("reporting", "monthly_summary", "CREATE OR REPLACE VIEW …"))

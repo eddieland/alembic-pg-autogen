@@ -412,6 +412,9 @@ class _RecordingSavepoint:
     def rollback(self) -> None:
         self._log.append(True)
 
+    def commit(self) -> None:
+        """Release a per-statement savepoint. Only rollbacks go into the log."""
+
 
 class _RecordingConnection:
     """Records every statement and returns no rows, standing in for a ``Connection``."""

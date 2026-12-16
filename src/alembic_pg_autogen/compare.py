@@ -5,15 +5,20 @@ from __future__ import annotations
 import difflib
 import itertools
 import logging
-from typing import TYPE_CHECKING, NamedTuple, Protocol
+from typing import TYPE_CHECKING, NamedTuple, Protocol, TypeVar
 
 from alembic.operations.ops import DropTableOp
 from alembic.runtime.plugins import Plugin
 from alembic.util import PriorityDispatchResult
 from sqlalchemy import Connection, MetaData, Table, text
 
-from alembic_pg_autogen.canonicalize import CanonicalState, all_grant_privileges, canonicalize, parse_grants
-from alembic_pg_autogen.diff import Action, diff, diff_grants
+from alembic_pg_autogen.canonicalize import (
+    CanonicalState,
+    all_grant_privileges,
+    canonicalize_with_recreated,
+    parse_grants,
+)
+from alembic_pg_autogen.diff import Action, TriggerOp, diff, diff_grants
 from alembic_pg_autogen.inspect import (
     current_schema,
     inspect_functions,
@@ -45,7 +50,7 @@ if TYPE_CHECKING:
     from alembic.autogenerate.api import AutogenContext
     from alembic.operations.ops import MigrateOperation, UpgradeOps
 
-    from alembic_pg_autogen.diff import FunctionOp, GrantOp, TriggerOp, ViewOp
+    from alembic_pg_autogen.diff import FunctionOp, GrantOp, ViewOp
     from alembic_pg_autogen.inspect import FunctionInfo, GrantInfo, TriggerInfo, ViewInfo
     from alembic_pg_autogen.sentinels import Ignored
 
@@ -141,7 +146,9 @@ def _compare_pg_objects(
         len(current_views),
     )
 
-    canonical = canonicalize(conn, function_ddl=pg_functions, view_ddl=pg_views, trigger_ddl=pg_triggers)
+    canonical, recreated = canonicalize_with_recreated(
+        conn, function_ddl=pg_functions, view_ddl=pg_views, trigger_ddl=pg_triggers
+    )
     canonical = _filter_to_schemas(canonical, resolved_schemas)
     desired = _filter_to_declared(canonical, pg_functions, pg_triggers, pg_views, conn)
     log.debug(
@@ -153,12 +160,20 @@ def _compare_pg_objects(
 
     result = diff(current, desired)
 
-    ops = _order_ops(result.function_ops, result.trigger_ops, result.view_ops)
+    trigger_ops = _recreate_view_triggers(
+        result.trigger_ops, current.triggers, desired.triggers, result.view_ops, recreated
+    )
+    ops = _order_ops(result.function_ops, trigger_ops, result.view_ops, recreated)
     revoke_ops: list[MigrateOperation] = []
     grant_ops: list[MigrateOperation] = []
     if pg_grants is not IGNORED:
         dropped = _dropped_relations(upgrade_ops, result.view_ops, current_schema(conn))
-        revoke_ops, grant_ops = _compare_grants(autogen_context, conn, pg_grants, resolved_schemas, dropped)
+        recreated_views = {
+            (op.current.schema, op.current.name) for op in ops if isinstance(op, DropViewOp) and op.recreate
+        }
+        revoke_ops, grant_ops = _compare_grants(
+            autogen_context, conn, pg_grants, resolved_schemas, dropped, frozenset(recreated_views)
+        )
     log.info(
         "Autogenerate produced %d migration ops: %r",
         len(revoke_ops) + len(ops) + len(grant_ops),
@@ -343,13 +358,21 @@ def _compare_grants(
     pg_grants: Sequence[str],
     schemas: Sequence[str] | None,
     dropped: AbstractSet[tuple[str, str]],
+    recreated: AbstractSet[tuple[str, str]],
 ) -> tuple[list[MigrateOperation], list[MigrateOperation]]:
     """Compare the declared grants with the catalog and return ``(early, late)`` migration operations.
 
-    *dropped* holds the ``(schema, name)`` of each table and view that this migration drops. See
+    *dropped* holds the ``(schema, name)`` of each table and view that this migration drops. *recreated* holds the
+    ``(schema, name)`` of each view that this migration drops and creates again. The drop removes the grants of such a
+    view. So the current grants of the view become implicit revokes, and the declared grants become ``GRANT`` after
+    the create. The downgrade then grants the current privileges again on the old view. See
     :func:`_grant_migration_ops` for the two lists.
     """
     states = _grant_states(autogen_context, conn, pg_grants, schemas)
+    removed: list[GrantInfo] = []
+    if recreated:
+        removed = [g for g in states.current if g.object_type == "TABLE" and (g.schema, g.name) in recreated]
+        states = states._replace(current=[g for g in states.current if g not in removed])
     log.info("Found %d grants in database and %d declared grants", len(states.current), len(states.desired))
     for schema, name in sorted({(g.schema, g.name) for g in states.desired if (g.schema, g.name) in dropped}):
         log.warning(
@@ -358,10 +381,10 @@ def _compare_grants(
             schema,
             name,
         )
-    grant_ops = diff_grants(states.current, states.desired)
+    grant_ops = [*diff_grants(states.current, states.desired), *diff_grants(removed, [])]
     if not grant_ops:
         return [], []
-    return _grant_migration_ops(grant_ops, all_grant_privileges(conn), dropped, states.declared_all)
+    return _grant_migration_ops(grant_ops, all_grant_privileges(conn), dropped | recreated, states.declared_all)
 
 
 class _GrantStates(NamedTuple):
@@ -619,16 +642,26 @@ def _group_grants(grants: Sequence[GrantInfo]) -> list[list[GrantInfo]]:
     return [list(group) for _, group in itertools.groupby(sorted(grants, key=group_key), key=group_key)]
 
 
+_NONE_RECREATED: Final[AbstractSet[tuple[str, ...]]] = frozenset()
+
+
 def _order_ops(
     function_ops: Sequence[FunctionOp],
     trigger_ops: Sequence[TriggerOp],
     view_ops: Sequence[ViewOp],
+    recreated: AbstractSet[tuple[str, ...]] = _NONE_RECREATED,
 ) -> list[MigrateOperation]:
     """Convert diff ops to MigrateOperation instances in dependency-safe order.
 
     Order: drop triggers, drop views, drop functions, create/replace functions, create/replace views,
     create/replace triggers.
+
+    A ``REPLACE`` of a view or a function whose identity is in *recreated* becomes a drop in the drop group and a
+    create in the create group, because ``CREATE OR REPLACE`` cannot apply the change. See
+    :func:`~alembic_pg_autogen.canonicalize.canonicalize_with_recreated`.
     """
+    views = [_split_recreated(op, recreated) for op in view_ops]
+    functions = [_split_recreated(op, recreated) for op in function_ops]
     result: list[MigrateOperation] = []
 
     # 1. Drop triggers first (frees views and functions for removal)
@@ -638,34 +671,34 @@ def _order_ops(
             result.append(DropTriggerOp(op.current))
 
     # 2. Drop views (frees functions for removal)
-    for op in view_ops:
-        if op.action is Action.DROP:
-            assert op.current is not None
-            result.append(DropViewOp(op.current))
+    for view_op, recreate in views:
+        if view_op.action is Action.DROP or recreate:
+            assert view_op.current is not None
+            result.append(DropViewOp(view_op.current, recreate=recreate))
 
     # 3. Drop functions
-    for op in function_ops:
-        if op.action is Action.DROP:
-            assert op.current is not None
-            result.append(DropFunctionOp(op.current))
+    for function_op, recreate in functions:
+        if function_op.action is Action.DROP or recreate:
+            assert function_op.current is not None
+            result.append(DropFunctionOp(function_op.current, recreate=recreate))
 
     # 4. Create/replace functions (must exist before views reference them)
-    for op in function_ops:
-        if op.action is Action.CREATE:
-            assert op.desired is not None
-            result.append(CreateFunctionOp(op.desired))
-        elif op.action is Action.REPLACE:
-            assert op.current is not None and op.desired is not None
-            result.append(ReplaceFunctionOp(op.current, op.desired))
+    for function_op, recreate in functions:
+        if function_op.action is Action.CREATE or recreate:
+            assert function_op.desired is not None
+            result.append(CreateFunctionOp(function_op.desired, recreate=recreate))
+        elif function_op.action is Action.REPLACE:
+            assert function_op.current is not None and function_op.desired is not None
+            result.append(ReplaceFunctionOp(function_op.current, function_op.desired))
 
     # 5. Create/replace views (must exist before INSTEAD OF triggers reference them)
-    for op in view_ops:
-        if op.action is Action.CREATE:
-            assert op.desired is not None
-            result.append(CreateViewOp(op.desired))
-        elif op.action is Action.REPLACE:
-            assert op.current is not None and op.desired is not None
-            result.append(ReplaceViewOp(op.current, op.desired))
+    for view_op, recreate in views:
+        if view_op.action is Action.CREATE or recreate:
+            assert view_op.desired is not None
+            result.append(CreateViewOp(view_op.desired, recreate=recreate))
+        elif view_op.action is Action.REPLACE:
+            assert view_op.current is not None and view_op.desired is not None
+            result.append(ReplaceViewOp(view_op.current, view_op.desired))
 
     # 6. Create/replace triggers
     for op in trigger_ops:
@@ -677,3 +710,38 @@ def _order_ops(
             result.append(ReplaceTriggerOp(op.current, op.desired))
 
     return result
+
+
+def _recreate_view_triggers(
+    trigger_ops: Sequence[TriggerOp],
+    current: Sequence[TriggerInfo],
+    desired: Sequence[TriggerInfo],
+    view_ops: Sequence[ViewOp],
+    recreated: AbstractSet[tuple[str, ...]],
+) -> Sequence[TriggerOp]:
+    """Drop and create each trigger on a view that the migration drops and creates again.
+
+    ``DROP VIEW`` also drops the triggers of the view. The diff has no operation for a trigger that does not change, so
+    the migration would lose it. For each such view, the function replaces the trigger operations with a ``DROP`` of
+    each current trigger and a ``CREATE`` of each declared trigger. :func:`_order_ops` puts the drops before the drop
+    of the view and the creates after the create of the view, so the downgrade restores the old triggers too.
+    """
+    views = {op.current[:-1] for op in view_ops if _split_recreated(op, recreated)[1] and op.current is not None}
+    if not views:
+        return trigger_ops
+
+    def on_view(trigger: TriggerInfo | None) -> bool:
+        return trigger is not None and (trigger.schema, trigger.table_name) in views
+
+    result = [op for op in trigger_ops if not (on_view(op.current) or on_view(op.desired))]
+    result.extend(TriggerOp(Action.DROP, trigger, None) for trigger in current if on_view(trigger))
+    result.extend(TriggerOp(Action.CREATE, None, trigger) for trigger in desired if on_view(trigger))
+    return result
+
+
+_OpT = TypeVar("_OpT", "FunctionOp", "ViewOp")
+
+
+def _split_recreated(op: _OpT, recreated: AbstractSet[tuple[str, ...]]) -> tuple[_OpT, bool]:
+    """Pair *op* with ``True`` when it replaces an object that the migration must drop and create."""
+    return op, op.action is Action.REPLACE and op.current is not None and op.current[:-1] in recreated

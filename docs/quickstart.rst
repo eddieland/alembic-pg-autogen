@@ -161,6 +161,26 @@ The comparator does nothing when you declare no object type. An absent key is wh
 misspelled key manages nothing. The extension logs a warning for each unrecognized ``pg_*`` option that resembles a
 recognized one. The warning names the option you meant.
 
+Changes that need ``DROP`` and ``CREATE``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A changed view or function usually renders as one ``CREATE OR REPLACE`` statement. PostgreSQL rejects some changes in
+that statement, so the migration drops the object and creates it again:
+
+- A view uses ``CREATE OR REPLACE`` for a new query or for new columns at the end. A removed, renamed, reordered, or
+  retyped column needs ``DROP`` and ``CREATE``.
+- A function uses ``CREATE OR REPLACE`` for a new body or new attributes. A new return type or a new ``OUT`` parameter
+  type needs ``DROP`` and ``CREATE``.
+- A new input parameter name or type gives a new function identity. The migration drops the old function and creates
+  the new one.
+
+PostgreSQL decides which form applies. Autogenerate runs your statement in a savepoint and handles the error code. A
+comment above the ``DROP`` in the migration states the reason. The ``DROP`` has no ``CASCADE``. A dependent object
+that the migration does not change makes the upgrade fail, and the error names that object. The drop also removes the
+comment and the grants on the object. The new object gets the role that runs the migration as its owner. When you
+manage grants with ``pg_grants``, the migration grants the declared privileges again after the create. The migration
+also drops and creates each trigger on a recreated view.
+
 6. Check constraints
 --------------------
 

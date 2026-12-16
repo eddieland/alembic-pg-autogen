@@ -23,17 +23,23 @@ if TYPE_CHECKING:
 
 
 class CreateFunctionOp(MigrateOperation):
-    """Create a new PostgreSQL function."""
+    """Create a new PostgreSQL function.
+
+    *recreate* marks the create half of a drop and create that replaces a function. ``CREATE OR REPLACE FUNCTION``
+    cannot apply such a change, for example a new return type.
+    """
 
     desired: FunctionInfo
+    recreate: bool
 
-    def __init__(self, desired: FunctionInfo) -> None:
+    def __init__(self, desired: FunctionInfo, *, recreate: bool = False) -> None:
         self.desired = desired
+        self.recreate = recreate
 
     @override
     def reverse(self) -> DropFunctionOp:
         """Reverse is dropping the newly created function."""
-        return DropFunctionOp(self.desired)
+        return DropFunctionOp(self.desired, recreate=self.recreate)
 
     @override
     def to_diff_tuple(self) -> tuple[str, str, str, str]:
@@ -63,17 +69,22 @@ class ReplaceFunctionOp(MigrateOperation):
 
 
 class DropFunctionOp(MigrateOperation):
-    """Drop an existing PostgreSQL function."""
+    """Drop an existing PostgreSQL function.
+
+    *recreate* marks the drop half of a drop and create. See :class:`CreateFunctionOp`.
+    """
 
     current: FunctionInfo
+    recreate: bool
 
-    def __init__(self, current: FunctionInfo) -> None:
+    def __init__(self, current: FunctionInfo, *, recreate: bool = False) -> None:
         self.current = current
+        self.recreate = recreate
 
     @override
     def reverse(self) -> CreateFunctionOp:
         """Reverse is recreating the dropped function."""
-        return CreateFunctionOp(self.current)
+        return CreateFunctionOp(self.current, recreate=self.recreate)
 
     @override
     def to_diff_tuple(self) -> tuple[str, str, str, str]:
@@ -141,17 +152,23 @@ class DropTriggerOp(MigrateOperation):
 
 
 class CreateViewOp(MigrateOperation):
-    """Create a new PostgreSQL view."""
+    """Create a new PostgreSQL view.
+
+    *recreate* marks the create half of a drop and create that replaces a view. ``CREATE OR REPLACE VIEW`` cannot
+    apply such a change, for example a removed or renamed column.
+    """
 
     desired: ViewInfo
+    recreate: bool
 
-    def __init__(self, desired: ViewInfo) -> None:
+    def __init__(self, desired: ViewInfo, *, recreate: bool = False) -> None:
         self.desired = desired
+        self.recreate = recreate
 
     @override
     def reverse(self) -> DropViewOp:
         """Reverse is dropping the newly created view."""
-        return DropViewOp(self.desired)
+        return DropViewOp(self.desired, recreate=self.recreate)
 
     @override
     def to_diff_tuple(self) -> tuple[str, str, str]:
@@ -181,17 +198,22 @@ class ReplaceViewOp(MigrateOperation):
 
 
 class DropViewOp(MigrateOperation):
-    """Drop an existing PostgreSQL view."""
+    """Drop an existing PostgreSQL view.
+
+    *recreate* marks the drop half of a drop and create. See :class:`CreateViewOp`.
+    """
 
     current: ViewInfo
+    recreate: bool
 
-    def __init__(self, current: ViewInfo) -> None:
+    def __init__(self, current: ViewInfo, *, recreate: bool = False) -> None:
         self.current = current
+        self.recreate = recreate
 
     @override
     def reverse(self) -> CreateViewOp:
         """Reverse is recreating the dropped view."""
-        return CreateViewOp(self.current)
+        return CreateViewOp(self.current, recreate=self.recreate)
 
     @override
     def to_diff_tuple(self) -> tuple[str, str, str]:

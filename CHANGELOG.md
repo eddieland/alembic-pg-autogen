@@ -13,6 +13,9 @@ This file lists the changes in each release. Breaking changes before 1.0 have a 
 - The `autogenerate_plugins` examples list `alembic.autogenerate.checkconstraint_byname`. Without it, Alembic 1.19.2 and
   later do not detect added and removed named check constraints
   ([#65](https://github.com/eddieland/alembic-pg-autogen/issues/65)).
+- A view change that removes, renames, or retypes a column, and a function change to the return type, now render as
+  `DROP` and `CREATE`. Before this fix, autogenerate failed on these changes
+  ([#61](https://github.com/eddieland/alembic-pg-autogen/issues/61)).
 
 ### Changed
 

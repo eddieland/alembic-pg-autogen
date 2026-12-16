@@ -145,6 +145,26 @@ schema.
 An unrecognized key also leaves its object type unmanaged. A misspelled key such as `pg_view` therefore manages nothing.
 The extension reports each misspelled key as a warning that names the key you meant.
 
+### Changes that need DROP and CREATE
+
+A changed view or function usually renders as one `CREATE OR REPLACE` statement. PostgreSQL rejects some changes in that
+statement, so the migration drops the object and creates it again:
+
+| Object   | `CREATE OR REPLACE`                         | `DROP` and `CREATE`                                 |
+| -------- | ------------------------------------------- | --------------------------------------------------- |
+| View     | New query, new columns at the end           | A column is removed, renamed, reordered, or retyped |
+| Function | New body, new attributes such as volatility | New return type or new `OUT` parameter type         |
+
+A new input parameter name or type gives a new function identity. The migration drops the old function and creates the
+new one.
+
+PostgreSQL decides which form applies. Autogenerate runs your statement in a savepoint and handles the error code. A
+comment above the `DROP` in the migration states the reason. The `DROP` has no `CASCADE`. A dependent object that the
+migration does not change makes the upgrade fail, and the error names that object. The drop also removes the comment and
+the grants on the object. The new object gets the role that runs the migration as its owner. When you manage grants with
+`pg_grants`, the migration grants the declared privileges again after the create. The migration also drops and creates
+each trigger on a recreated view.
+
 ## Check constraints
 
 Alembic detects a named `CHECK` constraint that you add to your models or remove from them. Alembic treats two
