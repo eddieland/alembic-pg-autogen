@@ -5,7 +5,7 @@
 [![Docs](https://readthedocs.org/projects/alembic-pg-autogen/badge/?version=latest)](https://alembic-pg-autogen.readthedocs.io)
 [![PyPI](https://img.shields.io/pypi/v/alembic-pg-autogen)](https://pypi.org/project/alembic-pg-autogen/)
 [![Python versions](https://img.shields.io/pypi/pyversions/alembic-pg-autogen)](https://pypi.org/project/alembic-pg-autogen/)
-[![License](https://img.shields.io/github/license/eddieland/alembic-pg-autogen)](LICENSE)
+[![License](https://img.shields.io/github/license/eddieland/alembic-pg-autogen)](https://github.com/eddieland/alembic-pg-autogen/blob/main/LICENSE)
 [![Downloads](https://img.shields.io/pypi/dm/alembic-pg-autogen)](https://pypi.org/project/alembic-pg-autogen/)
 
 > **Status: Beta.** The core pipeline is stable. The test suite runs against a real PostgreSQL server. The API may still
