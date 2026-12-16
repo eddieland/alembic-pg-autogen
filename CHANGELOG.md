@@ -28,10 +28,10 @@ This file lists the changes in each release. Breaking changes before 1.0 have a 
   autogenerate. A `nextval()` default no longer advances its sequence. A `NULL` default no longer gives a change on each
   run. Add `"~alembic_pg_autogen.serverdefaults"` to `autogenerate_plugins` to disable it
   ([#67](https://github.com/eddieland/alembic-pg-autogen/issues/67)).
-- `include_name` and `include_object` apply to functions, triggers, and views, with the type strings `"function"`,
-  `"trigger"`, and `"view"`. A rejected object gets no create, replace, or drop. **Behavior change:** an
-  `include_object` that returns `False` for each type it does not know now also keeps these objects out of the
-  comparison. A filter that tests `type_ == "table"` is not affected
+- `include_name` and `include_object` apply to functions, triggers, and views. The type strings are `"function"`,
+  `"trigger"`, and `"view"`. A rejected object gets no create, replace, or drop. **Behavior change:** some
+  `include_object` callbacks return `False` for each type that they do not know. Such a callback now also excludes these
+  objects from the comparison. A filter that tests `type_ == "table"` is not affected
   ([#62](https://github.com/eddieland/alembic-pg-autogen/issues/62)).
 - The package metadata uses `e@eddie.land` as the author email
   ([#60](https://github.com/eddieland/alembic-pg-autogen/pull/60)).

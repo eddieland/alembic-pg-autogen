@@ -3,8 +3,9 @@
 ### Requirement: Drop of a recreated object
 
 A `DropViewOp` or `DropFunctionOp` with `recreate=True` SHALL render comment lines above the `DROP` statement. The
-comment SHALL say that `CREATE OR REPLACE` cannot make the change, and that the drop removes the comment and the grants
-on the object. The `DROP` statement SHALL have no `CASCADE`.
+comment SHALL say that `CREATE OR REPLACE` cannot make the change. It SHALL say that the drop removes the comment and
+the grants on the object. It SHALL say that the new object gets the migration role as its owner. The `DROP` statement
+SHALL have no `CASCADE`.
 
 #### Scenario: View
 

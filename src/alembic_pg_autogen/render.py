@@ -274,11 +274,13 @@ def _grant_parts(grants: Sequence[GrantInfo], *, all_privileges: bool) -> tuple[
 
 _RECREATE_VIEW_COMMENT: Final = (
     "# CREATE OR REPLACE VIEW cannot make this change, so the migration drops the view and creates it again.\n"
-    "# The drop also removes the comment on the view and any grant that the migration does not declare again."
+    "# The drop also removes the comment on the view and any grant that the migration does not declare again.\n"
+    "# The new view gets the role that runs the migration as its owner."
 )
 _RECREATE_FUNCTION_COMMENT: Final = (
     "# CREATE OR REPLACE FUNCTION cannot make this change, so the migration drops the function and creates it again.\n"
-    "# The drop also removes the comment on the function and the grants on it."
+    "# The drop also removes the comment on the function and the grants on it.\n"
+    "# The new function gets the role that runs the migration as its owner."
 )
 _PRIVILEGE_ORDER: Final = (
     "SELECT",

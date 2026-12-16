@@ -102,7 +102,8 @@ class TestIncludeName:
 class TestIncludeObject:
     def test_reflected_and_declared_objects(self, alembic_project: AlembicProject):
         schema = alembic_project.schema
-        alembic_project.execute(f"CREATE FUNCTION {schema}.f() RETURNS int LANGUAGE sql AS 'SELECT 1'")
+        for name in ("f", "g"):
+            alembic_project.execute(f"CREATE FUNCTION {schema}.{name}() RETURNS int LANGUAGE sql AS 'SELECT 1'")
         recorder = _Recorder()
 
         _ = _autogenerate(
@@ -111,14 +112,16 @@ class TestIncludeObject:
             include_object=recorder.include_object,
         )
 
-        calls = [call for call in recorder.objects if call[2] == "function"]
+        calls = sorted((call for call in recorder.objects if call[2] == "function"), key=lambda call: str(call[1]))
         assert len(calls) == 2
-        reflected, declared = calls
-        assert isinstance(reflected[0], FunctionInfo)
-        assert reflected[1:] == ("f", "function", True, None)
+        declared, reflected = calls
         assert isinstance(declared[0], FunctionInfo)
         assert declared[1:4] == ("f", "function", False)
-        assert declared[4] == reflected[0]
+        assert isinstance(declared[4], FunctionInfo)
+        assert declared[4].name == "f"
+        assert declared[4] != declared[0]
+        assert isinstance(reflected[0], FunctionInfo)
+        assert reflected[1:] == ("g", "function", True, None)
 
     def test_declared_function_rejected_warns(self, alembic_project: AlembicProject, caplog: pytest.LogCaptureFixture):
         schema = alembic_project.schema
@@ -142,6 +145,13 @@ class TestIncludeObject:
         schema = alembic_project.schema
         alembic_project.execute(f"CREATE FUNCTION {schema}.f() RETURNS int LANGUAGE sql AS 'SELECT 1'")
         alembic_project.execute(f"CREATE VIEW {schema}.v AS SELECT 1 AS x")
+        alembic_project.execute(f"CREATE TABLE {schema}.t (id int)")
+        alembic_project.execute(
+            f"CREATE FUNCTION {schema}.trg_fn() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END'"
+        )
+        alembic_project.execute(
+            f"CREATE TRIGGER trg BEFORE INSERT ON {schema}.t FOR EACH ROW EXECUTE FUNCTION {schema}.trg_fn()"
+        )
         recorder = _Recorder()
 
         _ = _autogenerate(
