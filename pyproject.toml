@@ -52,6 +52,9 @@ Changelog = "https://github.com/eddieland/alembic-pg-autogen/blob/main/CHANGELOG
 [dependency-groups]
 dev = [
     "basedpyright>=1.38.0",
+    # Codemods that hold the code to its conventions, such as Final on every module constant. `make fmt` applies them,
+    # and CI checks them. brash needs Python 3.12 or later. The [tool.brash] table below configures it.
+    "brash>=0.3.0 ; python_full_version >= '3.12'",
     "codespell>=2.4.1",
     "mdformat-gfm>=0.4",
     "mdformat-pyproject>=0.0.2",
@@ -80,6 +83,10 @@ bump = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/alembic_pg_autogen"]
+
+[tool.brash]
+# The oldest Python that the package supports. Codemods that write newer syntax (`type` statements) do not run.
+target-version = "py310"
 
 [tool.ruff]
 line-length = 120

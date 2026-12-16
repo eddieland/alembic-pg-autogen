@@ -10,7 +10,7 @@ parsers extract.
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, Final
 
 import pytest
 
@@ -45,11 +45,11 @@ from alembic_pg_autogen.compare import (
     _resolve_schemas,
 )
 
-LOGGER = "alembic_pg_autogen.compare"
+LOGGER: Final = "alembic_pg_autogen.compare"
 
-FN_DDL = "CREATE FUNCTION {name}() RETURNS void LANGUAGE sql AS $$ SELECT 1 $$"
-TRG_DDL = "CREATE TRIGGER {name} AFTER INSERT ON {table} FOR EACH ROW EXECUTE FUNCTION fn()"
-VIEW_DDL = "CREATE OR REPLACE VIEW {name} AS SELECT 1"
+FN_DDL: Final = "CREATE FUNCTION {name}() RETURNS void LANGUAGE sql AS $$ SELECT 1 $$"
+TRG_DDL: Final = "CREATE TRIGGER {name} AFTER INSERT ON {table} FOR EACH ROW EXECUTE FUNCTION fn()"
+VIEW_DDL: Final = "CREATE OR REPLACE VIEW {name} AS SELECT 1"
 
 
 class _FakeConnection:

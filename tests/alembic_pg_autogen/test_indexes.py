@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 import pytest
 from alembic.operations.ops import CreateIndexOp, DropIndexOp, ModifyTableOps
@@ -26,11 +26,13 @@ from alembic_pg_autogen.compare_indexes import (
 from .test_autogenerate import _autogenerate
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from sqlalchemy.engine import Dialect
 
     from .alembic_helpers import AlembicProject
 
-PG_DIALECT = postgresql.dialect()
+PG_DIALECT: Final = postgresql.dialect()
 
 
 def _upgrade_body(content: str) -> str:
@@ -192,7 +194,7 @@ class TestComparatorSkips:
 
         return install
 
-    def _run(self, table: Table, context: Any = None, existing: list[Any] | None = None) -> ModifyTableOps:
+    def _run(self, table: Table, context: Any = None, existing: Iterable[Any] | None = None) -> ModifyTableOps:
         modify_table_ops = ModifyTableOps("t", list(existing or []))
         result = _compare_index_definitions(
             context if context is not None else _stub_context(connection=object()),

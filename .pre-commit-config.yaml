@@ -27,6 +27,13 @@ repos:
         exclude: ^uv\.lock$
         additional_dependencies: []
 
+  # Before ruff, which sorts an import that a codemod adds. brash needs Python 3.12 or later.
+  - repo: https://github.com/eddieland/brash
+    rev: v0.3.0
+    hooks:
+      - id: brash
+        files: ^(src|tests)/
+
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.15.1
     hooks:

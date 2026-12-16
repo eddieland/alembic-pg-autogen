@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Final
+
 from alembic.operations.ops import CreateCheckConstraintOp, DropConstraintOp, MigrateOperation
 from sqlalchemy import CheckConstraint, Column, MetaData, String, Table
 from sqlalchemy.sql.elements import conv
@@ -24,12 +26,12 @@ from alembic_pg_autogen import (
     ViewInfo,
 )
 
-FN_A = FunctionInfo("public", "my_fn", "integer", "CREATE FUNCTION …")
-FN_B = FunctionInfo("audit", "log_change", "", "CREATE FUNCTION … v2")
-TRG_A = TriggerInfo("public", "orders", "audit_trg", "CREATE TRIGGER …")
-TRG_B = TriggerInfo("public", "events", "notify_trg", "CREATE TRIGGER … v2")
-VIEW_A = ViewInfo("public", "active_users", "CREATE OR REPLACE VIEW public.active_users AS SELECT 1")
-VIEW_B = ViewInfo("reporting", "monthly_summary", "CREATE OR REPLACE VIEW reporting.monthly_summary AS SELECT 2")
+FN_A: Final = FunctionInfo("public", "my_fn", "integer", "CREATE FUNCTION …")
+FN_B: Final = FunctionInfo("audit", "log_change", "", "CREATE FUNCTION … v2")
+TRG_A: Final = TriggerInfo("public", "orders", "audit_trg", "CREATE TRIGGER …")
+TRG_B: Final = TriggerInfo("public", "events", "notify_trg", "CREATE TRIGGER … v2")
+VIEW_A: Final = ViewInfo("public", "active_users", "CREATE OR REPLACE VIEW public.active_users AS SELECT 1")
+VIEW_B: Final = ViewInfo("reporting", "monthly_summary", "CREATE OR REPLACE VIEW reporting.monthly_summary AS SELECT 2")
 
 
 class TestCreateCheckConstraintTextOp:

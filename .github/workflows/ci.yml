@@ -68,6 +68,11 @@ jobs:
           uv run ruff check src tests
           uv run ruff format --check src tests
 
+      # brash needs Python 3.12 or later, and its result is the same on every version.
+      - name: Check codemods (brash)
+        if: matrix.python-version == '3.12'
+        run: uv run brash --check src tests
+
       - name: Type check (basedpyright)
         run: uv run basedpyright --stats src tests
 

@@ -1128,7 +1128,7 @@ _CREATE_SCHEMA: Final = re.compile(rf"CREATE\s+SCHEMA\s+{_IDENTIFIER}\s*$", re.I
 _DEFAULT_PRIVILEGES_FOR_ROLE: Final = re.compile(
     rf"(ALTER\s+DEFAULT\s+PRIVILEGES\s+)FOR\s+ROLE\s+{_IDENTIFIER}\s+", re.IGNORECASE
 )
-# ``pg_dump`` 14 writes ``ALTER TABLE`` for a materialized view, newer versions write ``ALTER MATERIALIZED VIEW``.
+#: ``pg_dump`` 14 writes ``ALTER TABLE`` for a materialized view, newer versions write ``ALTER MATERIALIZED VIEW``.
 _MATVIEW_OWNER_TO: Final = re.compile(
     rf"ALTER\s+(?:MATERIALIZED\s+VIEW|TABLE)\s+(\S+)\s+OWNER\s+TO\s+{_IDENTIFIER}\s*$", re.I
 )

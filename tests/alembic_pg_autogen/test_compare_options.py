@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, Final
 
 import pytest
 from alembic.operations.ops import UpgradeOps
@@ -10,7 +10,7 @@ from alembic.util import PriorityDispatchResult
 
 from alembic_pg_autogen.compare import _compare_pg_objects, _warn_unrecognized_options
 
-LOGGER = "alembic_pg_autogen.compare"
+LOGGER: Final = "alembic_pg_autogen.compare"
 
 
 class TestAbsentKeysDefaultToIgnored:

@@ -959,7 +959,7 @@ class TestAutogenerateGrants:
 
     @pytest.mark.parametrize("attrs", [{"pg_grants": IGNORED}, {"pg_views": []}], ids=["ignored", "absent"])
     def test_unmanaged_grants_are_left_alone(
-        self, alembic_project: AlembicProject, roles: tuple[str, str], attrs: dict[str, object]
+        self, alembic_project: AlembicProject, roles: tuple[str, str], attrs: Mapping[str, object]
     ):
         schema = alembic_project.schema
         reader, _ = roles

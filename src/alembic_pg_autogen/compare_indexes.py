@@ -22,7 +22,7 @@ trigger, view, and check constraint comparators. It runs only for the ``postgres
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from alembic.operations import ops
 from alembic.util import DispatchPriority, PriorityDispatchResult
@@ -39,7 +39,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-CONCURRENTLY_OPTION = "pg_index_concurrently"
+CONCURRENTLY_OPTION: Final = "pg_index_concurrently"
 """Autogenerate option that renders index operations with ``CREATE INDEX CONCURRENTLY``."""
 
 

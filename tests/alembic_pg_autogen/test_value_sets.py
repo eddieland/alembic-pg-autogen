@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
+from typing import Final
+
 import pytest
 
 from alembic_pg_autogen import (
@@ -10,7 +13,7 @@ from alembic_pg_autogen import (
     parse_value_set,
 )
 
-DEPARSED = "(status)::text = ANY ((ARRAY['a'::character varying, 'b'::character varying])::text[])"
+DEPARSED: Final = "(status)::text = ANY ((ARRAY['a'::character varying, 'b'::character varying])::text[])"
 """How ``pg_get_expr`` deparses ``status IN ('a', 'b')`` on a ``varchar`` column."""
 
 
@@ -69,7 +72,7 @@ class TestCompareValueSets:
             ({"a", "b"}, {"a", "b"}, ValueSetChange.UNKNOWN),
         ],
     )
-    def test_same_column(self, current: set[str], desired: set[str], expected: ValueSetChange):
+    def test_same_column(self, current: Iterable[str], desired: Iterable[str], expected: ValueSetChange):
         result = compare_value_sets(ValueSet("status", frozenset(current)), ValueSet("status", frozenset(desired)))
 
         assert result is expected

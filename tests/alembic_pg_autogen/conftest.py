@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 from collections.abc import Generator
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 import pytest
 from sqlalchemy import create_engine, event
@@ -14,11 +14,11 @@ from .alembic_helpers import AlembicProject
 
 #: Set this to a PostgreSQL URL (e.g. ``postgresql+psycopg://user:pw@localhost/db``) to run the integration tests
 #: against an existing server instead of a throwaway Docker container.
-PG_URL_ENV_VAR = "ALEMBIC_PG_AUTOGEN_TEST_URL"
+PG_URL_ENV_VAR: Final = "ALEMBIC_PG_AUTOGEN_TEST_URL"
 
 #: Set this to change the bootstrap role of the throwaway Docker container (default ``test``).  Some behavior differs
 #: when the bootstrap role is ``postgres``, for example the owner of schema ``public`` on PostgreSQL 14.
-PG_USER_ENV_VAR = "ALEMBIC_PG_AUTOGEN_TEST_PG_USER"
+PG_USER_ENV_VAR: Final = "ALEMBIC_PG_AUTOGEN_TEST_PG_USER"
 
 
 @pytest.fixture(scope="session")
