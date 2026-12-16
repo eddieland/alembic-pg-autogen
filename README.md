@@ -541,9 +541,13 @@ The plugin checks these operations in the upgrade:
 
 - `op.drop_column` on a table that also gets `op.add_column`: this can be a rename. A drop and an add lose the data. Use
   `op.alter_column(..., new_column_name=...)` for a rename.
+- `op.drop_table` in a schema that also gets `op.create_table`: this can be a rename. A drop and a create lose the data.
+  Use `op.rename_table()` for a rename.
 - `op.add_column` with `nullable=False`, no identity or computed value, and no server default value: the add fails if
   the table has rows. A `FetchedValue()` marker and a `NULL` default give no value.
 - `op.alter_column` with a new type: PostgreSQL can rewrite the table under an `ACCESS EXCLUSIVE` lock.
+- `op.alter_column` with `nullable=False` on a nullable column: the statement fails if a row holds `NULL`. PostgreSQL
+  scans the table under an `ACCESS EXCLUSIVE` lock.
 
 The plugin also logs each warning, and a summary line, on the `alembic_pg_autogen.review_warnings` logger at the
 `WARNING` level. The warnings never fail a run, and they do not change the operations.

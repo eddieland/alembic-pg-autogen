@@ -135,6 +135,68 @@ class TestReviewWarnings:
         assert "WARNING" not in upgrade
         assert _warnings(caplog) == []
 
+    def test_set_not_null(self, alembic_project: AlembicProject, caplog: pytest.LogCaptureFixture):
+        alembic_project.execute("CREATE TABLE t (id int PRIMARY KEY, n int)")
+        caplog.set_level(logging.WARNING, logger=_LOGGER)
+
+        upgrade, downgrade = _autogenerate(alembic_project, _table(Column("n", Integer, nullable=False)))
+
+        comment = _comment_above(upgrade, "op.alter_column(")
+        assert "WARNING: Sets NOT NULL on column t.n. This fails if a row holds NULL." in comment
+        assert "ACCESS EXCLUSIVE" in comment
+        assert "Changes the type" not in comment
+        assert "WARNING" not in downgrade
+        assert any("Sets NOT NULL on column t.n." in m for m in _warnings(caplog))
+
+    def test_set_not_null_and_type_change(self, alembic_project: AlembicProject, caplog: pytest.LogCaptureFixture):
+        alembic_project.execute("CREATE TABLE t (id int PRIMARY KEY, n int)")
+        caplog.set_level(logging.WARNING, logger=_LOGGER)
+
+        upgrade, _ = _autogenerate(alembic_project, _table(Column("n", BigInteger, nullable=False)))
+
+        comment = _comment_above(upgrade, "op.alter_column(")
+        assert "WARNING: Changes the type of column t.n." in comment
+        assert "WARNING: Sets NOT NULL on column t.n." in comment
+        assert any("2 operation(s) in this migration need a review" in m for m in _warnings(caplog))
+
+    def test_drop_not_null_needs_no_review(self, alembic_project: AlembicProject, caplog: pytest.LogCaptureFixture):
+        alembic_project.execute("CREATE TABLE t (id int PRIMARY KEY, n int NOT NULL)")
+        caplog.set_level(logging.WARNING, logger=_LOGGER)
+
+        upgrade, _ = _autogenerate(alembic_project, _table(Column("n", Integer, nullable=True)))
+
+        assert "op.alter_column(" in upgrade
+        assert "WARNING" not in upgrade
+        assert _warnings(caplog) == []
+
+    def test_possible_table_rename(self, alembic_project: AlembicProject, caplog: pytest.LogCaptureFixture):
+        alembic_project.execute("CREATE TABLE old_t (id int PRIMARY KEY)")
+        caplog.set_level(logging.WARNING, logger=_LOGGER)
+        metadata = MetaData()
+        Table("new_t", metadata, Column("id", Integer, primary_key=True, autoincrement=False))
+
+        upgrade, downgrade = _autogenerate(alembic_project, metadata)
+
+        comment = _comment_above(upgrade, "op.drop_table(")
+        assert "WARNING: Drops table old_t and creates table new_t in the same schema." in comment
+        assert "op.rename_table()" in comment
+        assert "WARNING" not in _comment_above(upgrade, "op.create_table(")
+        assert "WARNING" not in downgrade
+        assert any("Drops table old_t" in m for m in _warnings(caplog))
+
+    def test_table_drop_without_create_needs_no_review(
+        self, alembic_project: AlembicProject, caplog: pytest.LogCaptureFixture
+    ):
+        alembic_project.execute("CREATE TABLE t (id int PRIMARY KEY)")
+        alembic_project.execute("CREATE TABLE old_t (id int PRIMARY KEY)")
+        caplog.set_level(logging.WARNING, logger=_LOGGER)
+
+        upgrade, _ = _autogenerate(alembic_project, _table())
+
+        assert "op.drop_table(" in upgrade
+        assert "WARNING" not in upgrade
+        assert _warnings(caplog) == []
+
     def test_disabled(self, alembic_project: AlembicProject, caplog: pytest.LogCaptureFixture):
         alembic_project.execute("CREATE TABLE t (id int PRIMARY KEY, n int)")
         caplog.set_level(logging.WARNING, logger=_LOGGER)
