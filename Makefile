@@ -4,7 +4,7 @@
 .DEFAULT_GOAL := help
 
 SRC_PATHS := src tests
-DOC_PATHS := README.md CHANGELOG.md CLAUDE.md openspec/
+DOC_PATHS := README.md CHANGELOG.md CLAUDE.md
 
 ##@ Development
 

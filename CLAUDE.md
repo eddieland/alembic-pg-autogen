@@ -45,11 +45,11 @@ uv run pytest -k "test_name"
   mdformat-pyproject (config from pyproject.toml), mdformat-ruff (formats Python code blocks). Runs on `make fmt` and as
   a prek hook.
 - **Always run mdformat after changing any markdown file**: `README.md`, `CHANGELOG.md`, `CLAUDE.md`, and anything under
-  `openspec/` or `docs/`. Run `make fmt` (or `uv run mdformat README.md CHANGELOG.md CLAUDE.md openspec/`) and confirm
-  with `uv run mdformat --check README.md CHANGELOG.md CLAUDE.md openspec/`, which is what CI gates on: a bullet wrapped
-  short of 120 characters is enough to fail the build. The `PostToolUse` hook in `.claude/settings.json` formats
-  markdown automatically, but only for files written with the Edit/Write tools. Markdown written through the shell
-  (heredocs, `sed`, scripts) bypasses the hook. Re-run the check after any late edit; ticking off a task list counts.
+  `docs/`. Run `make fmt` (or `uv run mdformat README.md CHANGELOG.md CLAUDE.md`) and confirm with
+  `uv run mdformat --check README.md CHANGELOG.md CLAUDE.md`, which is what CI gates on: a bullet wrapped short of 120
+  characters is enough to fail the build. The `PostToolUse` hook in `.claude/settings.json` formats markdown
+  automatically, but only for files written with the Edit/Write tools. Markdown written through the shell (heredocs,
+  `sed`, scripts) bypasses the hook. Re-run the check after any late edit.
 - **Codespell**: Spell checking on src, tests, docs, and markdown files. Codespell reports problems. It does not change
   files, because its dictionary does not know the vocabulary of this project. For example, it once changed `brin` to
   "bring" in the README. Add a correct word that codespell reports to `ignore-words-list` in `pyproject.toml`.
@@ -75,8 +75,7 @@ uv run pytest -k "test_name"
 ## Documentation Style
 
 These rules apply to the prose you write. The scope covers documentation, `README.md`, docstrings, and code comments.
-The scope also covers OpenSpec artifacts, commit messages, and pull request titles and bodies. OpenSpec artifacts
-include proposals, design docs, specs, and task lists.
+The scope also covers issues, commit messages, and pull request titles and bodies.
 
 The rules apply to this file too. Older prose in this repository predates the rules. Rewrite that prose to this style
 when you edit it.
@@ -123,16 +122,12 @@ Not allowed:
 
 Requires Python >=3.10, \<4.0. CI tests against 3.10–3.14.
 
-## OpenSpec
+## Design Before Code
 
-This project uses **OpenSpec** for spec-driven changes. When implementing code, check for active changes in
-`openspec/changes/`. These directories contain proposals, design docs, specs, and task lists that describe what to build
-and how.
+This project keeps no specification files. The tests and the docstrings describe the behavior.
 
-- `openspec/specs/`: main specification files (source of truth for the project's design)
-- `openspec/changes/`: active changes with artifacts (proposal, design, delta specs, tasks)
-- `openspec/changes/archive/`: completed changes
-- `openspec/config.yaml`: OpenSpec configuration
+Write the design for a larger change in the GitHub issue before you write the code. A larger change adds a feature or
+changes public behavior. State the problem, the approach, and the decisions that a reviewer can question. Put prototype
+results in the same issue. A small fix needs no design text.
 
-When working on an OpenSpec change, read all context files (proposal, design, specs, tasks) before implementing. Keep
-changes minimal and scoped to each task. Mark tasks complete (`- [ ]` → `- [x]`) as you finish them.
+Link the issue from the pull request. Describe the behavior change in the pull request body and in `CHANGELOG.md`.
