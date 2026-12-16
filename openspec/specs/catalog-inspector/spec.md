@@ -348,3 +348,149 @@ resolving Alembic's `None` schema share one implementation.
 - **WHEN** a constraint was added with `ALTER TABLE ... ADD CONSTRAINT ... CHECK (...) NOT VALID`
 - **THEN** its `validated` field is `False`
 - **AND** its `expression` field holds the deparsed expression without the `NOT VALID` suffix
+
+### Requirement: GrantInfo type
+
+The module SHALL provide a `GrantInfo` NamedTuple. It holds one privilege of one role on one table or schema.
+
+#### Scenario: GrantInfo fields
+
+- **WHEN** a `GrantInfo` instance is created
+- **THEN** it has these fields:
+  - `schema` (`str`): the namespace of the table, or the schema itself for a schema grant
+  - `object_type` (`str`): `"TABLE"` or `"SCHEMA"`
+  - `name` (`str`): the table name, or the schema name for a schema grant
+  - `grantee` (`str`): the role name, or `"public"` for the `PUBLIC` pseudo-role
+  - `privilege` (`str`): the privilege name in uppercase, from `aclexplode().privilege_type`
+  - `grantable` (`bool`, default `False`): `True` when the role holds the privilege `WITH GRANT OPTION`
+
+#### Scenario: GrantInfo identity
+
+- **WHEN** two `GrantInfo` instances have equal `info[:-1]`
+- **THEN** they are the same privilege, and only `grantable` can differ
+
+### Requirement: Read table and schema privileges from the PostgreSQL catalog in one query
+
+The module SHALL provide `inspect_grants(conn, schemas=None, *, source="current")`. It SHALL read an ACL for each
+relation with `relkind` in `('r', 'p', 'v', 'm', 'f')` and for each schema, expanded through `aclexplode()`. It SHALL
+return a sequence of `GrantInfo` sorted by identity. *source* SHALL select the ACL: `"current"` reads `pg_class.relacl`
+and `pg_namespace.nspacl`, `"initial"` reads `pg_init_privs`, and `"default"` reads `pg_default_acl` for the owner of
+each object. Any other value SHALL raise `ValueError`.
+
+#### Scenario: Owner privileges excluded
+
+- **WHEN** a table owner holds every privilege and another role holds `SELECT`
+- **THEN** the result holds only the `SELECT` row of the other role
+
+#### Scenario: Sequences and column privileges excluded
+
+- **WHEN** a role holds `USAGE` on a sequence and `SELECT (col)` on a table
+- **THEN** the result is empty
+
+#### Scenario: Extension objects included
+
+- **WHEN** an extension owns a table (`pg_depend.deptype = 'e'`) and a role holds `SELECT` on it
+- **THEN** the result holds that row, so a declared grant on the table can match it
+
+#### Scenario: Several grantors
+
+- **WHEN** two grantors give `SELECT` on one table to one role, and only one of them uses `WITH GRANT OPTION`
+- **THEN** the result holds one row with `grantable=True`
+
+#### Scenario: Initial privileges
+
+- **WHEN** `source="initial"`
+- **THEN** the query reads the ACL in `pg_init_privs` for each object in place of the live ACL
+- **AND** the `public` schema gives a `USAGE` row for the grantee `public`
+
+#### Scenario: Default privileges
+
+- **WHEN** the owner ran `ALTER DEFAULT PRIVILEGES GRANT INSERT ON TABLES TO r` and
+  `ALTER DEFAULT PRIVILEGES IN SCHEMA s GRANT SELECT ON TABLES TO r`, and then created `s.t`
+- **AND** `source="default"`
+- **THEN** the result holds `INSERT` and `SELECT` rows for `r` on `s.t`
+
+### Requirement: IndexInfo type
+
+The module SHALL provide an `IndexInfo` NamedTuple. It holds one PostgreSQL index as the catalog stores it.
+
+#### Scenario: IndexInfo fields
+
+- **WHEN** an `IndexInfo` instance is created
+- **THEN** it has these fields:
+  - `schema` (`str`): the namespace of the indexed table, from `pg_namespace.nspname`
+  - `table_name` (`str`): the indexed table, from `pg_class.relname`
+  - `name` (`str`): the index name, from `pg_class.relname` of the index relation
+  - `unique` (`bool`): `pg_index.indisunique`
+  - `shape` (`str`): the `pg_get_indexdef()` output from `USING` to the end
+
+#### Scenario: IndexInfo identity
+
+- **WHEN** two `IndexInfo` instances have the same `schema`, `table_name`, and `name`
+- **THEN** they are the same database index
+
+#### Scenario: Two fields hold the payload
+
+- **WHEN** the inspector reads a unique index
+- **THEN** `unique` is `True` and `shape` does not contain the word `UNIQUE`
+- **AND** the reason is that `UNIQUE` is in the start of the statement, next to the identity, not in the shape
+
+#### Scenario: The shape contains each PostgreSQL option
+
+- **WHEN** the inspector reads an index declared as
+  `CREATE INDEX ix ON t USING btree (a, lower(b)) INCLUDE (c) WHERE (d IS NULL)`
+- **THEN** `shape` is `USING btree (a, lower(b)) INCLUDE (c) WHERE (d IS NULL)`
+- **AND** it does not contain `CREATE INDEX`, the index name, or the table reference
+
+### Requirement: Read all index definitions from the PostgreSQL catalog in one query
+
+The module SHALL provide an `inspect_indexes` function. It queries `pg_index` joined with `pg_class` and `pg_namespace`.
+It uses `pg_get_indexdef()` for the canonical definition. It returns a sequence of `IndexInfo` instances.
+
+#### Scenario: Read all indexes from the default schemas
+
+- **WHEN** `inspect_indexes(conn)` is called with no schemas
+- **THEN** it returns the indexes in all schemas except `pg_catalog` and `information_schema`
+
+#### Scenario: Read indexes from specified schemas
+
+- **WHEN** `inspect_indexes(conn, schemas=["public"])` is called
+- **THEN** it returns only the indexes on tables in `public`
+
+#### Scenario: Read indexes of specified tables
+
+- **WHEN** `inspect_indexes(conn, schemas=["public"], table_names=["t"])` is called
+- **THEN** it returns only the indexes on `public.t`
+
+#### Scenario: The result omits indexes that implement constraints
+
+- **WHEN** a table has a primary key, a unique constraint, or an exclusion constraint
+- **THEN** the result does not contain the indexes of those constraints, because the constraint owns the index
+
+#### Scenario: The result omits indexes that an extension owns
+
+- **WHEN** an index depends on an extension through `pg_depend.deptype = 'e'`
+- **THEN** the result does not contain the index
+
+#### Scenario: The query checks the identity prefix before it removes it
+
+- **WHEN** an index named `ix USING y` exists on a table named `tbl USING x`
+- **THEN** its `shape` starts with `USING btree`
+- **AND** the reason is that the query builds the prefix with `quote_ident()` and compares it, and does not search for
+  the first `USING`
+
+#### Scenario: The result omits definitions with an unknown prefix
+
+- **WHEN** the definition of an index does not start with the expected identity prefix
+- **THEN** a warning is logged and the result does not contain the index
+- **AND** the function does not return an unstripped shape, because such a shape can never match a canonical shape
+
+#### Scenario: Empty result when no indexes exist
+
+- **WHEN** `inspect_indexes` is called against a schema with no indexes
+- **THEN** it returns an empty sequence
+
+#### Scenario: One SQL query
+
+- **WHEN** `inspect_indexes` is called
+- **THEN** it runs exactly one SQL query
