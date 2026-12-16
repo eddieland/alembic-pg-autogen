@@ -8,6 +8,7 @@ Two schemas do not show whether some changes are safe. Autogenerate still emits 
 - ``SET NOT NULL`` on a column fails if a row holds ``NULL``. PostgreSQL scans the table under an ``ACCESS EXCLUSIVE``
   lock.
 - A column type change can rewrite the table under an ``ACCESS EXCLUSIVE`` lock.
+- A new expression for a ``STORED`` generated column rewrites the table under an ``ACCESS EXCLUSIVE`` lock.
 
 This plugin (``alembic_pg_autogen.warnings``) runs after all other comparators. It marks each such operation in
 :attr:`~alembic.operations.ops.MigrateOperation.info`. It logs one warning for each marked operation. The renderers of
@@ -26,6 +27,8 @@ from alembic.autogenerate.render import renderers
 from alembic.operations import ops
 from alembic.util import DispatchPriority, PriorityDispatchResult
 from sqlalchemy.schema import DefaultClause
+
+from alembic_pg_autogen.ops import SetGenerationExpressionOp
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
@@ -102,6 +105,14 @@ def _review_warnings(upgrade_ops: ops.UpgradeOps) -> list[tuple[ops.MigrateOpera
                     + "the table has rows. Add the column as nullable, fill it, and then set NOT NULL."
                 ),
             ))
+        elif isinstance(op, SetGenerationExpressionOp) and op.stored:
+            found.append((
+                op,
+                _printable(
+                    f"Changes the generation expression of column {table}.{op.column_name}. PostgreSQL rewrites the "
+                    + "table and holds an ACCESS EXCLUSIVE lock while it does."
+                ),
+            ))
         elif isinstance(op, ops.AlterColumnOp):
             if op.modify_type is not None:
                 found.append((
@@ -138,12 +149,14 @@ def _warn_on_review_ops(autogen_context: AutogenContext, upgrade_ops: ops.Upgrad
     return PriorityDispatchResult.CONTINUE
 
 
-def _column_ops(container: ops.OpContainer) -> Iterator[ops.AddColumnOp | ops.DropColumnOp | ops.AlterColumnOp]:
+def _column_ops(
+    container: ops.OpContainer,
+) -> Iterator[ops.AddColumnOp | ops.DropColumnOp | ops.AlterColumnOp | SetGenerationExpressionOp]:
     """Yield each column operation in *container* and in the containers inside it."""
     for op in container.ops:
         if isinstance(op, ops.OpContainer):
             yield from _column_ops(op)
-        elif isinstance(op, (ops.AddColumnOp, ops.DropColumnOp, ops.AlterColumnOp)):
+        elif isinstance(op, (ops.AddColumnOp, ops.DropColumnOp, ops.AlterColumnOp, SetGenerationExpressionOp)):
             yield op
 
 
@@ -191,5 +204,5 @@ def _wrap_renderer(op_type: type[ops.MigrateOperation]) -> None:
     renderers.dispatch_for(op_type, replace=True)(_render_with_warnings)
 
 
-for _op_type in (ops.AddColumnOp, ops.DropColumnOp, ops.AlterColumnOp, ops.DropTableOp):
+for _op_type in (ops.AddColumnOp, ops.DropColumnOp, ops.AlterColumnOp, ops.DropTableOp, SetGenerationExpressionOp):
     _wrap_renderer(_op_type)

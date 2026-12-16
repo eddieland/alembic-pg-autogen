@@ -8,6 +8,7 @@ from alembic.runtime.plugins import Plugin as _Plugin
 
 import alembic_pg_autogen.compare as _compare_mod
 import alembic_pg_autogen.compare_check_constraints as _compare_check_constraints_mod
+import alembic_pg_autogen.compare_generated_columns as _compare_generated_columns_mod
 import alembic_pg_autogen.compare_indexes as _compare_indexes_mod
 import alembic_pg_autogen.compare_server_defaults as _compare_server_defaults_mod
 
@@ -23,6 +24,7 @@ from alembic_pg_autogen.canonicalize import (
     canonicalize_check_constraints,
     canonicalize_details,
     canonicalize_functions,
+    canonicalize_generation_expressions,
     canonicalize_grants,
     canonicalize_indexes,
     canonicalize_server_defaults,
@@ -36,6 +38,7 @@ from alembic_pg_autogen.diff import Action, DiffResult, FunctionOp, GrantOp, Tri
 from alembic_pg_autogen.inspect import (
     CheckConstraintInfo,
     FunctionInfo,
+    GeneratedColumnInfo,
     GrantInfo,
     IndexInfo,
     ServerDefaultInfo,
@@ -44,6 +47,7 @@ from alembic_pg_autogen.inspect import (
     current_schema,
     inspect_check_constraints,
     inspect_functions,
+    inspect_generated_columns,
     inspect_grants,
     inspect_indexes,
     inspect_server_defaults,
@@ -70,6 +74,7 @@ from alembic_pg_autogen.ops import (
     ReplaceTriggerOp,
     ReplaceViewOp,
     RevokePrivilegesOp,
+    SetGenerationExpressionOp,
     ValidateConstraintOp,
 )
 from alembic_pg_autogen.rewriters import skip_drop_index_for_dropped_tables
@@ -86,6 +91,7 @@ _Plugin.setup_plugin_from_module(_compare_mod, "alembic_pg_autogen.compare")
 _Plugin.setup_plugin_from_module(_compare_check_constraints_mod, "alembic_pg_autogen.checkconstraints")
 _Plugin.setup_plugin_from_module(_compare_indexes_mod, "alembic_pg_autogen.indexes")
 _Plugin.setup_plugin_from_module(_compare_server_defaults_mod, "alembic_pg_autogen.serverdefaults")
+_Plugin.setup_plugin_from_module(_compare_generated_columns_mod, "alembic_pg_autogen.generated")
 _Plugin.setup_plugin_from_module(_review_warnings_mod, "alembic_pg_autogen.warnings")
 
 if TYPE_CHECKING:
@@ -112,6 +118,7 @@ __all__: Final[Sequence[str]] = [
     "DropViewOp",
     "FunctionInfo",
     "FunctionOp",
+    "GeneratedColumnInfo",
     "GrantInfo",
     "GrantOp",
     "GrantPrivilegesOp",
@@ -124,6 +131,7 @@ __all__: Final[Sequence[str]] = [
     "ReplaceTriggerOp",
     "ReplaceViewOp",
     "RevokePrivilegesOp",
+    "SetGenerationExpressionOp",
     "SQLCreatable",
     "TriggerInfo",
     "TriggerOp",
@@ -136,6 +144,7 @@ __all__: Final[Sequence[str]] = [
     "canonicalize_check_constraints",
     "canonicalize_server_defaults",
     "canonicalize_functions",
+    "canonicalize_generation_expressions",
     "canonicalize_grants",
     "canonicalize_indexes",
     "canonicalize_triggers",
@@ -150,6 +159,7 @@ __all__: Final[Sequence[str]] = [
     "inspect_check_constraints",
     "inspect_server_defaults",
     "inspect_functions",
+    "inspect_generated_columns",
     "inspect_grants",
     "inspect_indexes",
     "inspect_triggers",
