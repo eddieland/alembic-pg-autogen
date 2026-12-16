@@ -99,6 +99,45 @@ class TestServerDefaults:
         upgrade(alembic_project.config, "head")
         assert _defaults(alembic_project) == {}
 
+    def test_type_and_default_change(self, alembic_project: AlembicProject, compare_server_default: bool):
+        alembic_project.execute("CREATE TABLE t (id int PRIMARY KEY, x int DEFAULT 0)")
+        metadata = _table(Column("x", Text, server_default="a"))
+
+        body = _autogenerate(alembic_project, metadata, compare_server_default=compare_server_default)
+
+        assert "server_default='a'" in body
+        upgrade(alembic_project.config, "head")
+        assert _defaults(alembic_project) == {"x": "'a'::text"}
+        assert "alter_column" not in _autogenerate(alembic_project, metadata)
+
+    def test_type_change_with_the_same_default(self, alembic_project: AlembicProject, compare_server_default: bool):
+        alembic_project.execute("CREATE TABLE t (id int PRIMARY KEY, s varchar(10) DEFAULT 'a')")
+        metadata = _table(Column("s", Text, server_default="a"))
+
+        _autogenerate(alembic_project, metadata, compare_server_default=compare_server_default)
+        upgrade(alembic_project.config, "head")
+
+        assert "alter_column" not in _autogenerate(alembic_project, metadata)
+
+    def test_colon_in_a_string_default(self, alembic_project: AlembicProject, compare_server_default: bool):
+        alembic_project.execute("CREATE TABLE t (id int PRIMARY KEY, s text DEFAULT 'a')")
+        metadata = _table(Column("s", Text, server_default="a :b"))
+
+        body = _autogenerate(alembic_project, metadata, compare_server_default=compare_server_default)
+
+        assert "server_default='a :b'" in body
+        upgrade(alembic_project.config, "head")
+        assert _defaults(alembic_project) == {"s": "'a :b'::text"}
+        assert "alter_column" not in _autogenerate(alembic_project, metadata)
+
+    def test_rejected_default_is_emitted(self, alembic_project: AlembicProject, compare_server_default: bool):
+        alembic_project.execute("CREATE TABLE t (id int PRIMARY KEY, x int DEFAULT 1)")
+        metadata = _table(Column("x", Integer, server_default=text("no_such_function()")))
+
+        body = _autogenerate(alembic_project, metadata, compare_server_default=compare_server_default)
+
+        assert "server_default=sa.text('no_such_function()')" in body
+
     def test_serial_column_is_left_to_alembic(self, alembic_project: AlembicProject, compare_server_default: bool):
         alembic_project.execute("CREATE TABLE t (id serial PRIMARY KEY)")
         metadata = MetaData()
@@ -160,6 +199,19 @@ class TestCanonicalizeServerDefaults:
 
         assert result == {"data": "'{}'::json", "n": "nextval('s'::regclass)", "x": None}
         assert stored == []
+
+    def test_new_type(self, alembic_project: AlembicProject):
+        schema = alembic_project.schema
+        alembic_project.execute("CREATE TABLE t (id int, x int DEFAULT 0)")
+
+        with alembic_project.connect() as conn:
+            result = canonicalize_server_defaults(
+                conn, schema=schema, table_name="t", defaults={"x": "'a'"}, types={"x": "text"}
+            )
+            stored = inspect_server_defaults(conn, schemas=[schema], table_names=["t"])
+
+        assert result == {"x": "'a'::text"}
+        assert stored == [ServerDefaultInfo(schema, "t", "x", "0")]
 
     def test_inspect_server_defaults(self, alembic_project: AlembicProject):
         schema = alembic_project.schema

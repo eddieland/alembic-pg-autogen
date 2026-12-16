@@ -280,8 +280,8 @@ def inspect_server_defaults(
     <alembic_pg_autogen.canonicalize.canonicalize_server_defaults>` reads declared defaults through the same deparse, so
     the two compare as strings. The query does not evaluate a default.
 
-    The result omits generated columns, dropped columns, and the columns of a table that an extension owns. It reads
-    tables, partitioned tables, and foreign tables only.
+    The result omits generated columns and dropped columns. It reads tables, partitioned tables, and foreign tables
+    only. It includes tables that an extension owns, because Alembic compares those tables when the metadata has them.
 
     Args:
         conn: An open SQLAlchemy connection.
@@ -567,7 +567,7 @@ WHERE con.contype = 'c'
 ORDER BY n.nspname, c.relname, con.conname
 """
 
-_SERVER_DEFAULTS_QUERY = """\
+_SERVER_DEFAULTS_QUERY: Final = """\
 SELECT
     n.nspname AS schema,
     c.relname AS table_name,
@@ -582,12 +582,6 @@ WHERE c.relkind IN ('r', 'p', 'f')
   AND a.attgenerated = ''
   AND ({schema_filter})
   AND ({table_filter})
-  AND NOT EXISTS (
-      SELECT 1 FROM pg_catalog.pg_depend d
-      WHERE d.classid = 'pg_catalog.pg_class'::regclass
-        AND d.objid = c.oid
-        AND d.deptype = 'e'
-  )
 ORDER BY n.nspname, c.relname, a.attname
 """
 
