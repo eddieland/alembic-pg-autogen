@@ -14,6 +14,8 @@
 Alembic autogenerate extension for PostgreSQL functions and triggers. You declare your DDL strings, and
 `alembic revision --autogenerate` writes the `CREATE`, `DROP`, and `CREATE OR REPLACE` statements.
 
+CI runs the test suite on PostgreSQL 14, 15, 16, 17, and 18.
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/eddieland/alembic-pg-autogen/main/docs/logo.png" width="350" alt="alembic-pg-autogen logo"/>
 </p>
