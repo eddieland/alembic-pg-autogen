@@ -7,7 +7,7 @@ import enum
 import logging
 import re
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 import pytest
 from alembic.command import check, downgrade, revision, upgrade
@@ -65,7 +65,7 @@ if TYPE_CHECKING:
 
     from .alembic_helpers import AlembicProject
 
-PG_DIALECT = postgresql.dialect()
+PG_DIALECT: Final = postgresql.dialect()
 
 
 def _orders_table(*constraints: CheckConstraint, metadata: MetaData | None = None) -> Table:
@@ -982,13 +982,15 @@ class TestValidationStateComparison(TestComparatorSkips):
             self._run(table, opts={VALIDATION_MODE_KEY: "later"})
 
 
-CURRENT_STATUS = "(status)::text = ANY ((ARRAY['new'::character varying, 'done'::character varying])::text[])"
-WIDER_STATUS = (
+CURRENT_STATUS: Final = "(status)::text = ANY ((ARRAY['new'::character varying, 'done'::character varying])::text[])"
+WIDER_STATUS: Final = (
     "(status)::text = ANY ((ARRAY['new'::character varying, 'done'::character varying, "
     "'shipped'::character varying])::text[])"
 )
-NARROWER_STATUS = "(status)::text = ANY ((ARRAY['new'::character varying])::text[])"
-SHIFTED_STATUS = "(status)::text = ANY ((ARRAY['done'::character varying, 'shipped'::character varying])::text[])"
+NARROWER_STATUS: Final = "(status)::text = ANY ((ARRAY['new'::character varying])::text[])"
+SHIFTED_STATUS: Final = (
+    "(status)::text = ANY ((ARRAY['done'::character varying, 'shipped'::character varying])::text[])"
+)
 
 
 class TestValueSetChanges(TestComparatorSkips):

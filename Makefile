@@ -13,8 +13,10 @@ all: install lint test ## Install, lint, and test (full check)
 install: ## Install dependencies
 	uv sync --all-extras
 
+# brash runs before ruff. A codemod adds an import unsorted, and ruff then sorts and formats it.
 fmt: ## Run autoformatters and autofixers
 	uv run mdformat $(DOC_PATHS)
+	uv run brash $(SRC_PATHS)
 	uv run ruff check --fix $(SRC_PATHS)
 	uv run ruff format $(SRC_PATHS)
 

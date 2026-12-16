@@ -14,7 +14,7 @@ having to explicitly ask.
 
 ```bash
 make install     # uv sync --all-extras
-make lint        # Runs mdformat, codespell, ruff check --fix, ruff format, basedpyright --stats
+make lint        # Runs mdformat, brash, ruff check --fix, ruff format, codespell, basedpyright --stats
 make test        # uv run pytest
 make build       # uv build
 make upgrade     # uv sync --upgrade --all-extras --dev
@@ -53,7 +53,15 @@ uv run pytest -k "test_name"
 - **Codespell**: Spell checking on src, tests, docs, and markdown files. Codespell reports problems. It does not change
   files, because its dictionary does not know the vocabulary of this project. For example, it once changed `brin` to
   "bring" in the README. Add a correct word that codespell reports to `ignore-words-list` in `pyproject.toml`.
-- `make fmt` runs mdformat and `ruff check --fix`. These tools change files in place, so `make lint` also changes files.
+- **brash**: Codemods that change the code to match some conventions of this file. `final-constants` adds `Final` to
+  each `UPPER_CASE` module constant. `doc-comments` changes a comment directly above a constant to a `#:` doc comment.
+  To keep a plain `#` note, put a blank line below it. `general-params` changes a `list`, `dict`, or `set` parameter
+  that a function only reads to a more general type. `empty-collections` adds a type to an empty collection that a
+  function fills. `make fmt` runs brash before ruff. CI runs `brash --check` and shows the diff of each change that
+  brash would make. `[tool.brash]` in `pyproject.toml` sets `target-version = "py310"`. brash needs Python 3.12 or
+  later.
+- `make fmt` runs mdformat, brash, and `ruff check --fix`. These tools change files in place, so `make lint` also
+  changes files.
 - **Module ordering**: Public API functions first, `_private` helpers after, generally in order of usefulness to someone
   reading the module. Do not use visual fences/separators (e.g. `# ---- Private helpers ----`) to demarcate sections.
 - **Prefer `NamedTuple` over `dataclass`**: Use `typing.NamedTuple` for data containers wherever possible. They are much

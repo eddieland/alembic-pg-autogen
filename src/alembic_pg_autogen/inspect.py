@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Literal, NamedTuple
+from typing import TYPE_CHECKING, Final, Literal, NamedTuple
 
 from sqlalchemy import text
 
@@ -429,9 +429,9 @@ def current_schema(conn: Connection) -> str:
     return schema
 
 
-_EXCLUDED_SCHEMAS = ("pg_catalog", "information_schema")
+_EXCLUDED_SCHEMAS: Final = ("pg_catalog", "information_schema")
 
-_GRANTS_QUERY = """\
+_GRANTS_QUERY: Final = """\
 WITH objects AS (
     SELECT
         n.nspname AS schema,
@@ -468,7 +468,7 @@ ORDER BY 1, 2, 3, 4, 5
 """
 """Read the privileges of tables and schemas. ``{table_acl}`` and ``{schema_acl}`` select the ACL to read."""
 
-_INITIAL_ACL = """(
+_INITIAL_ACL: Final = """(
             SELECT ip.initprivs FROM pg_catalog.pg_init_privs ip
             WHERE ip.classoid = 'pg_catalog.{catalog}'::regclass
               AND ip.objoid = {oid}
@@ -476,7 +476,7 @@ _INITIAL_ACL = """(
         )"""
 """Select the initial ACL of one object from ``pg_init_privs``. ``aclexplode(NULL)`` gives no rows."""
 
-_DEFAULT_TABLE_ACL = """NULLIF(ARRAY(
+_DEFAULT_TABLE_ACL: Final = """NULLIF(ARRAY(
             SELECT pg_catalog.unnest(d.defaclacl) FROM pg_catalog.pg_default_acl d
             WHERE d.defaclrole = c.relowner
               AND d.defaclobjtype = 'r'
@@ -487,7 +487,7 @@ _DEFAULT_TABLE_ACL = """NULLIF(ARRAY(
 ``aclexplode()`` rejects an empty array, so ``NULLIF`` turns it into ``NULL``, which gives no rows.
 """
 
-_DEFAULT_SCHEMA_ACL = """NULLIF(ARRAY(
+_DEFAULT_SCHEMA_ACL: Final = """NULLIF(ARRAY(
             SELECT pg_catalog.unnest(d.defaclacl) FROM pg_catalog.pg_default_acl d
             WHERE d.defaclrole = n.nspowner
               AND d.defaclobjtype = 'n'
@@ -505,7 +505,7 @@ _GRANT_ACLS: Final[Mapping[str, tuple[str, str]]] = {
 }
 """The table ACL and the schema ACL expression for each *source* of :func:`inspect_grants`."""
 
-_VIEW_DEPENDENCIES_QUERY = """\
+_VIEW_DEPENDENCIES_QUERY: Final = """\
 SELECT DISTINCT
     n.nspname AS schema,
     c.relname AS name,
@@ -526,7 +526,7 @@ WHERE r.rulename = '_RETURN'
 ORDER BY 1, 2, 3, 4
 """
 
-_VIEWS_QUERY = """\
+_VIEWS_QUERY: Final = """\
 SELECT
     n.nspname AS schema,
     c.relname AS name,
@@ -545,7 +545,7 @@ WHERE c.relkind = 'v'
 ORDER BY n.nspname, c.relname
 """
 
-_CHECK_CONSTRAINTS_QUERY = """\
+_CHECK_CONSTRAINTS_QUERY: Final = """\
 SELECT
     n.nspname AS schema,
     c.relname AS table_name,
@@ -585,7 +585,7 @@ WHERE c.relkind IN ('r', 'p', 'f')
 ORDER BY n.nspname, c.relname, a.attname
 """
 
-_INDEXES_QUERY = """\
+_INDEXES_QUERY: Final = """\
 SELECT
     n.nspname AS schema,
     tc.relname AS table_name,
@@ -627,7 +627,7 @@ WHERE tc.relkind IN ('r', 'm', 'p')
 ORDER BY n.nspname, tc.relname, ic.relname
 """
 
-_FUNCTIONS_QUERY = """\
+_FUNCTIONS_QUERY: Final = """\
 SELECT
     n.nspname AS schema,
     p.proname AS name,
@@ -646,7 +646,7 @@ WHERE p.prokind IN ('f', 'p')
 ORDER BY n.nspname, p.proname, identity_args
 """
 
-_TRIGGERS_QUERY = """\
+_TRIGGERS_QUERY: Final = """\
 SELECT
     n.nspname AS schema,
     c.relname AS table_name,

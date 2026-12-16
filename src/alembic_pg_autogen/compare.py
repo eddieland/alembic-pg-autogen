@@ -6,7 +6,7 @@ import difflib
 import heapq
 import itertools
 import logging
-from typing import TYPE_CHECKING, NamedTuple, Protocol, TypeVar
+from typing import TYPE_CHECKING, Final, NamedTuple, Protocol, TypeVar
 
 from alembic.operations.ops import DropTableOp
 from alembic.runtime.plugins import Plugin
@@ -662,7 +662,7 @@ def _existing_tables(conn: Connection, relations: AbstractSet[tuple[str, str]]) 
     return frozenset((row.schema, row.name) for row in rows)
 
 
-_EXISTING_TABLES_QUERY = """\
+_EXISTING_TABLES_QUERY: Final = """\
 SELECT n.nspname AS schema, c.relname AS name
 FROM pg_catalog.pg_class c
 JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace

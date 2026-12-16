@@ -15,7 +15,7 @@ import sys
 import textwrap
 import uuid
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 import pytest
 import sqlalchemy as sa
@@ -53,9 +53,9 @@ if shutil.which("pg_dump") is None and os.environ.get("ALEMBIC_PG_AUTOGEN_REQUIR
 
 needs_pg_dump = pytest.mark.skipif(shutil.which("pg_dump") is None, reason="pg_dump is not on PATH")
 
-# The cookbook recipe "Sharing a Connection across one or more programmatic migration commands", plus the options
-# that some tests set through ``config.attributes``.
-COOKBOOK_ENV = """\
+#: The cookbook recipe "Sharing a Connection across one or more programmatic migration commands", plus the options
+#: that some tests set through ``config.attributes``.
+COOKBOOK_ENV: Final = """\
 from alembic import context
 from sqlalchemy import create_engine
 from sqlalchemy.pool import NullPool
@@ -88,7 +88,7 @@ else:
     run(connection)
 """
 
-URL_ONLY_ENV = """\
+URL_ONLY_ENV: Final = """\
 from alembic import context
 from sqlalchemy import create_engine
 from sqlalchemy.pool import NullPool
@@ -102,7 +102,7 @@ with engine.connect() as connection:
 engine.dispose()
 """
 
-DECOY_ENV = """\
+DECOY_ENV: Final = """\
 import os
 
 from alembic import context
@@ -120,7 +120,7 @@ engine.dispose()
 """
 
 
-SWALLOW_ENV = """\
+SWALLOW_ENV: Final = """\
 import logging
 import os
 
@@ -141,7 +141,7 @@ engine.dispose()
 """
 
 
-TWO_TARGET_ENV = """\
+TWO_TARGET_ENV: Final = """\
 import logging
 import os
 
@@ -164,7 +164,7 @@ for url in (config.get_main_option("sqlalchemy.url"), os.environ["SQUASH_TEST_DE
 """
 
 
-TENANT_LOOP_ENV = """\
+TENANT_LOOP_ENV: Final = """\
 from alembic import context
 from sqlalchemy import create_engine
 from sqlalchemy.pool import NullPool
@@ -197,7 +197,7 @@ def _labelled(rev: str, down: str | None, label: str) -> str:
     return _rev(rev, down).replace("branch_labels = None", f"branch_labels = ({label!r},)")
 
 
-CHAIN: Mapping[str, str] = {
+CHAIN: Final[Mapping[str, str]] = {
     "r01": _rev(
         "r01",
         None,

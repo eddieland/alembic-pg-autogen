@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from contextlib import contextmanager
 from enum import Enum
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, Final, NamedTuple
 
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
@@ -706,7 +706,7 @@ class _GrantContext(NamedTuple):
         )
 
 
-_GRANT_CONTEXT_QUERY = """\
+_GRANT_CONTEXT_QUERY: Final = """\
 SELECT
     current_schema() AS schema,
     current_user AS current_user,
@@ -721,7 +721,7 @@ privileges in that ACL are the privileges of ``ALL``. Role 10 is the bootstrap s
 because the query reads only the privilege names.
 """
 
-_RELATION_QUERY = """\
+_RELATION_QUERY: Final = """\
 SELECT n.nspname AS schema, c.relkind AS kind
 FROM pg_catalog.pg_class c
 JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
@@ -836,7 +836,7 @@ def _grantee_name(role: RoleSpec, context: _GrantContext) -> str:
     return role.rolename
 
 
-_TEMP_SCHEMA = "pg_temp"
+_TEMP_SCHEMA: Final = "pg_temp"
 """The schema name that the index DDL uses to find the copy.
 
 ``pg_temp`` always *finds* the temporary schema of the session. But PostgreSQL does not always *write* the schema with
@@ -845,7 +845,7 @@ that name. On PostgreSQL 15 and later, ``pg_get_indexdef()`` writes the table re
 14 writes the real name, for example ``pg_temp_3.t``. The test query therefore accepts both spellings. See
 :data:`_INDEX_PROBE_QUERY`."""
 
-_INDEX_PROBE_QUERY = f"""\
+_INDEX_PROBE_QUERY: Final = f"""\
 SELECT
     ic.relname AS name,
     i.indisunique AS unique,
@@ -882,12 +882,12 @@ then logs "could not normalize" and reports the index as unchanged. This result 
 never equal a catalog shape, so it causes a permanent false difference.
 """
 
-_PROBE_PREFIX = "_alembic_pg_autogen_probe_"
+_PROBE_PREFIX: Final = "_alembic_pg_autogen_probe_"
 
-_REAL_TABLE_LOCK_TIMEOUT = "1s"
+_REAL_TABLE_LOCK_TIMEOUT: Final = "1s"
 """The longest wait for the lock of the real table, when a probe cannot run on the ``TEMP`` copy."""
 
-_UNDEFINED_COLUMN = "42703"
+_UNDEFINED_COLUMN: Final = "42703"
 """The SQLSTATE of an unknown column, which a probe on the real table cannot fix."""
 
 _SERVER_DEFAULT_PROBE_QUERY: Final = """\
@@ -900,7 +900,7 @@ WHERE a.attrelid = CAST(:table AS regclass)
   AND a.attname = ANY(:columns)
 """
 
-_PROBE_QUERY = """\
+_PROBE_QUERY: Final = """\
 SELECT
     con.conname AS name,
     pg_catalog.pg_get_expr(con.conbin, con.conrelid, true) AS expression
@@ -909,13 +909,13 @@ WHERE con.conrelid = CAST(:table AS regclass)
   AND con.conname = ANY(:names)
 """
 
-_CONSTRAINT_NAMES_QUERY = """\
+_CONSTRAINT_NAMES_QUERY: Final = """\
 SELECT con.conname
 FROM pg_catalog.pg_constraint con
 WHERE con.conrelid = CAST(:table AS regclass)
 """
 
-_SCHEMA_CONSTRAINT_NAMES_QUERY = """\
+_SCHEMA_CONSTRAINT_NAMES_QUERY: Final = """\
 SELECT con.conname
 FROM pg_catalog.pg_constraint con
 WHERE con.connamespace = (SELECT c.relnamespace FROM pg_catalog.pg_class c WHERE c.oid = CAST(:table AS regclass))

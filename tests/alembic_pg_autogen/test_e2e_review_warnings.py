@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 import pytest
 from alembic.command import revision
@@ -16,7 +16,7 @@ from alembic_pg_autogen.review_warnings import _review_warnings  # pyright: igno
 if TYPE_CHECKING:
     from .alembic_helpers import AlembicProject
 
-_LOGGER = "alembic_pg_autogen.review_warnings"
+_LOGGER: Final = "alembic_pg_autogen.review_warnings"
 
 
 def _autogenerate(project: AlembicProject, metadata: MetaData, **attrs: object) -> tuple[str, str]:

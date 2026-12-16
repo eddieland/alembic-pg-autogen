@@ -87,7 +87,7 @@ class AlembicProject:
         (self._tmp_path / "alembic.ini").write_text("[alembic]\nscript_location = alembic\n")
 
 
-_ENV_PY = """\
+_ENV_PY: Final = """\
 import alembic_pg_autogen  # noqa: F401  # registers plugin
 from alembic import context
 from sqlalchemy import MetaData
@@ -125,7 +125,7 @@ def run_migrations_online() -> None:
 run_migrations_online()
 """
 
-_SCRIPT_MAKO = """\
+_SCRIPT_MAKO: Final = """\
 \"\"\"${message}
 
 Revision ID: ${up_revision}

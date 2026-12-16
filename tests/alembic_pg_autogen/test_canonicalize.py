@@ -3,7 +3,7 @@ from __future__ import annotations
 import importlib
 import logging
 from collections.abc import Generator
-from typing import Any, cast
+from typing import Any, Final, cast
 
 import pytest
 from sqlalchemy import Column, Connection, Integer, MetaData, Table, Text, create_engine, text
@@ -23,9 +23,9 @@ from alembic_pg_autogen import (
     inspect_indexes,
 )
 
-FN_DDL = "CREATE FUNCTION public.f() RETURNS void LANGUAGE sql AS $$ SELECT 1 $$"
-VIEW_DDL = "CREATE VIEW public.v AS SELECT 1"
-TRG_DDL = "CREATE TRIGGER trg AFTER INSERT ON public.t FOR EACH ROW EXECUTE FUNCTION public.f()"
+FN_DDL: Final = "CREATE FUNCTION public.f() RETURNS void LANGUAGE sql AS $$ SELECT 1 $$"
+VIEW_DDL: Final = "CREATE VIEW public.v AS SELECT 1"
+TRG_DDL: Final = "CREATE TRIGGER trg AFTER INSERT ON public.t FOR EACH ROW EXECUTE FUNCTION public.f()"
 
 
 class TestCanonicalStateUnit:

@@ -9,7 +9,8 @@ which it keeps, and how it composes with other hooks.
 from __future__ import annotations
 
 import logging
-from typing import Any
+from collections.abc import Iterable
+from typing import Any, Final
 
 from alembic.autogenerate.rewriter import Rewriter
 from alembic.operations import ops
@@ -17,11 +18,11 @@ from alembic.operations import ops
 from alembic_pg_autogen import skip_drop_index_for_dropped_tables
 from alembic_pg_autogen.rewriters import _dropped_tables, _without_drop_index
 
-LOGGER = "alembic_pg_autogen.rewriters"
+LOGGER: Final = "alembic_pg_autogen.rewriters"
 
-# The rewriter never touches the migration context or the revision argument, so the tests pass placeholders.
-NO_CONTEXT: Any = None
-NO_REVISION: Any = None
+#: The rewriter never touches the migration context or the revision argument, so the tests pass placeholders.
+NO_CONTEXT: Final[Any] = None
+NO_REVISION: Final[Any] = None
 
 
 def _script(upgrade: list[ops.MigrateOperation], downgrade: list[ops.MigrateOperation] | None = None) -> Any:
@@ -29,7 +30,7 @@ def _script(upgrade: list[ops.MigrateOperation], downgrade: list[ops.MigrateOper
     return ops.MigrationScript(None, ops.UpgradeOps(ops=upgrade), ops.DowngradeOps(ops=downgrade or []))
 
 
-def _names(directives: list[ops.MigrateOperation]) -> list[str]:
+def _names(directives: Iterable[ops.MigrateOperation]) -> list[str]:
     """Flatten a directive list to ``TypeName`` / ``TypeName:index_name`` labels for concise assertions."""
     labels: list[str] = []
     for op in directives:

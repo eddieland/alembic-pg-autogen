@@ -13,6 +13,8 @@ from sqlalchemy import MetaData
 from alembic_pg_autogen import inspect_functions, inspect_triggers
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from .alembic_helpers import AlembicProject
 
 TABLES: Final = ("users", "orders", "payments", "products", "inventory")
@@ -34,7 +36,7 @@ def _autogenerate(project: AlembicProject, **attrs: object) -> str:
     return migration_files[-1].read_text()
 
 
-def _setup_tables(project: AlembicProject, tables: tuple[str, ...] = TABLES) -> None:
+def _setup_tables(project: AlembicProject, tables: Iterable[str] = TABLES) -> None:
     """Create the audit_log table and subject tables in the project schema."""
     schema = project.schema
     project.execute(f"""\
