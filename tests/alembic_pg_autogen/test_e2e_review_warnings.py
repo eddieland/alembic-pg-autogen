@@ -8,7 +8,10 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 from alembic.command import revision
-from sqlalchemy import BigInteger, Column, Identity, Integer, MetaData, Table, Text, text
+from alembic.operations import ops
+from sqlalchemy import BigInteger, Column, FetchedValue, Identity, Integer, MetaData, Table, Text, text
+
+from alembic_pg_autogen.review_warnings import _review_warnings  # pyright: ignore[reportPrivateUsage]
 
 if TYPE_CHECKING:
     from .alembic_helpers import AlembicProject
@@ -68,14 +71,25 @@ class TestReviewWarnings:
         assert any("Changes the type of column t.n." in m for m in _warnings(caplog))
         assert any("1 operation(s) in this migration need a review" in m for m in _warnings(caplog))
 
-    def test_not_null_column_without_default(self, alembic_project: AlembicProject, caplog: pytest.LogCaptureFixture):
+    @pytest.mark.parametrize(
+        "column",
+        [
+            Column("n", Integer, nullable=False),
+            Column("n", Integer, nullable=False, server_default=FetchedValue()),
+            Column("n", Integer, nullable=False, server_default=text("NULL")),
+        ],
+        ids=["no-default", "fetched-value", "null-default"],
+    )
+    def test_not_null_column_without_default(
+        self, alembic_project: AlembicProject, caplog: pytest.LogCaptureFixture, column: Column[Any]
+    ):
         alembic_project.execute("CREATE TABLE t (id int PRIMARY KEY)")
         caplog.set_level(logging.WARNING, logger=_LOGGER)
 
-        upgrade, _ = _autogenerate(alembic_project, _table(Column("n", Integer, nullable=False)))
+        upgrade, _ = _autogenerate(alembic_project, _table(column))
 
         comment = _comment_above(upgrade, "op.add_column(")
-        assert "WARNING: Adds NOT NULL column t.n without a server default." in comment
+        assert "WARNING: Adds NOT NULL column t.n without a server default value." in comment
         assert any("Adds NOT NULL column t.n" in m for m in _warnings(caplog))
 
     @pytest.mark.parametrize(
@@ -121,7 +135,7 @@ class TestReviewWarnings:
         assert "WARNING" not in upgrade
         assert _warnings(caplog) == []
 
-    def test_turned_off(self, alembic_project: AlembicProject, caplog: pytest.LogCaptureFixture):
+    def test_disabled(self, alembic_project: AlembicProject, caplog: pytest.LogCaptureFixture):
         alembic_project.execute("CREATE TABLE t (id int PRIMARY KEY, n int)")
         caplog.set_level(logging.WARNING, logger=_LOGGER)
 
@@ -134,3 +148,13 @@ class TestReviewWarnings:
         assert "op.alter_column(" in upgrade
         assert "WARNING" not in upgrade
         assert _warnings(caplog) == []
+
+
+class TestPrintable:
+    def test_newline_in_column_name_is_escaped(self):
+        upgrade_ops = ops.UpgradeOps([ops.AddColumnOp("t", Column("a\nb", Integer, nullable=False))])
+
+        ((_, warning),) = _review_warnings(upgrade_ops)
+
+        assert "\n" not in warning
+        assert "t.a\\nb" in warning

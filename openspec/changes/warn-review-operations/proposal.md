@@ -1,9 +1,9 @@
 ## Why
 
-Some schema changes cannot be decided from two schemas. Autogenerate emits them with no marker:
+Two schemas do not show whether some changes are safe. Autogenerate emits them with no marker:
 
-- A renamed column comes out as a drop and an add. The drop loses the data.
-- A `NOT NULL` column without a server default fails to add to a table that has rows.
+- A renamed column appears as a drop and an add. The drop loses the data.
+- A `NOT NULL` column without a server default value fails to add to a table that has rows.
 - A column type change can rewrite the table under an `ACCESS EXCLUSIVE` lock.
 
 The person who reviews the migration must find these operations without help.
@@ -15,7 +15,7 @@ The person who reviews the migration must find these operations without help.
   comment above it.
 - The plugin logs each warning and a summary line.
 - The warnings never fail a run. A strict mode stays out of scope until someone asks for it.
-- `"~alembic_pg_autogen.warnings"` in `autogenerate_plugins` turns the warnings off.
+- `"~alembic_pg_autogen.warnings"` in `autogenerate_plugins` disables the warnings.
 
 ## Capabilities
 

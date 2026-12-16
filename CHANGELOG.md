@@ -22,10 +22,10 @@ This file lists the changes in each release. Breaking changes before 1.0 have a 
 
 ### Added
 
-- A new plugin, `alembic_pg_autogen.warnings`, writes a comment above each operation that a person must review: a
-  possible column rename, a `NOT NULL` column without a server default, and a column type change. It also logs each
-  warning. The warnings never fail a run. Add `"~alembic_pg_autogen.warnings"` to `autogenerate_plugins` to turn them
-  off ([#68](https://github.com/eddieland/alembic-pg-autogen/issues/68)).
+- A new plugin, `alembic_pg_autogen.warnings`, writes a comment above each operation that a person must review. The
+  operations are a possible column rename, a `NOT NULL` column without a server default value, and a column type change.
+  The plugin also logs each warning. The warnings never fail a run. Add `"~alembic_pg_autogen.warnings"` to
+  `autogenerate_plugins` to disable them ([#68](https://github.com/eddieland/alembic-pg-autogen/issues/68)).
 
 ### Changed
 
