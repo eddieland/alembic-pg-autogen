@@ -44,12 +44,12 @@ uv run pytest -k "test_name"
 - **mdformat**: Markdown formatter (wrap 120, LF line endings). Plugins: mdformat-gfm (GitHub Flavored Markdown),
   mdformat-pyproject (config from pyproject.toml), mdformat-ruff (formats Python code blocks). Runs on `make fmt` and as
   a prek hook.
-- **Always run mdformat after changing any markdown file**: `README.md`, `CLAUDE.md`, and anything under `openspec/` or
-  `docs/`. Run `make fmt` (or `uv run mdformat README.md CLAUDE.md openspec/`) and confirm with
-  `uv run mdformat --check README.md CLAUDE.md openspec/`, which is what CI gates on: a bullet wrapped short of 120
-  characters is enough to fail the build. The `PostToolUse` hook in `.claude/settings.json` formats markdown
-  automatically, but only for files written with the Edit/Write tools. Markdown written through the shell (heredocs,
-  `sed`, scripts) bypasses the hook. Re-run the check after any late edit; ticking off a task list counts.
+- **Always run mdformat after changing any markdown file**: `README.md`, `CHANGELOG.md`, `CLAUDE.md`, and anything under
+  `openspec/` or `docs/`. Run `make fmt` (or `uv run mdformat README.md CHANGELOG.md CLAUDE.md openspec/`) and confirm
+  with `uv run mdformat --check README.md CHANGELOG.md CLAUDE.md openspec/`, which is what CI gates on: a bullet wrapped
+  short of 120 characters is enough to fail the build. The `PostToolUse` hook in `.claude/settings.json` formats
+  markdown automatically, but only for files written with the Edit/Write tools. Markdown written through the shell
+  (heredocs, `sed`, scripts) bypasses the hook. Re-run the check after any late edit; ticking off a task list counts.
 - **Codespell**: Spell checking on src, tests, docs, and markdown files. Codespell reports problems. It does not change
   files, because its dictionary does not know the vocabulary of this project. For example, it once changed `brin` to
   "bring" in the README. Add a correct word that codespell reports to `ignore-words-list` in `pyproject.toml`.
@@ -101,6 +101,23 @@ Not allowed:
 - The patterns "not just X, but Y" and "it's not X, it's Y".
 - Lists of three items written for rhythm instead of content.
 - Openers that delay the point: "This ticket aims to", "In order to", "As part of our ongoing effort".
+
+## Changelog
+
+`CHANGELOG.md` lists the changes in each release. alembic-pg-autogen and postgast use the same format.
+
+- Each released version has a section `## X.Y.Z (YYYY-MM-DD)`. The newest release is first.
+- The top section is `## X.Y.Z (unreleased)`. `X.Y.Z` is the version of the next release.
+- Add an entry to the top section for each change that a user of the package can see. Put the entry under `### Added`,
+  `### Changed`, `### Fixed`, or `### Removed`. End the entry with a link to the issue or pull request.
+- Start the entry for a change that can break existing code with `**Breaking:**`.
+- Raise the version in the top heading when a change needs a larger release. Before 1.0, a new feature or a breaking
+  change raises the minor version. A fix raises the patch version.
+- Do not edit the sections of released versions. The exception is a fix to a mistake.
+- The Tag workflow (`.github/workflows/tag.yml`) reads the version in the top heading before it creates the tag. If the
+  tag has another version, the workflow stops and creates no tag. The heading can end in `(unreleased)` or a date.
+- After the release, one pull request writes the release date in place of `unreleased`. The same pull request adds a new
+  empty `## X.Y.Z (unreleased)` section with the next patch version.
 
 ## Python Version
 
