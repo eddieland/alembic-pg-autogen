@@ -12,7 +12,7 @@ for a fix.
   fail with `42P13`, and a view can fail with `42P16`. Then `canonicalize()` drops the existing object with `CASCADE`
   and executes the statement again. It also executes the earlier statements of the same object type again. Every other
   error raises unchanged.
-- A new function `canonicalize_with_recreated()` returns the `CanonicalState` and a set of identities. The set holds the
+- A new function `canonicalize_details()` returns the `CanonicalState` and a set of identities. The set holds the
   existing views and functions that the drop or its cascade created again. `CanonicalState` keeps its three fields.
 - `_order_ops` converts a `REPLACE` of such an object to a `DROP` in the drop group and a `CREATE` in the create group.
 - `CreateViewOp`, `DropViewOp`, `CreateFunctionOp`, and `DropFunctionOp` take a `recreate` keyword. `reverse()` keeps

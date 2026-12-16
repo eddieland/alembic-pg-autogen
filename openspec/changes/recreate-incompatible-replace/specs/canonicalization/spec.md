@@ -31,10 +31,11 @@ the same object type again. Every other error SHALL raise unchanged.
 
 ### Requirement: Report the recreated objects
 
-The module SHALL provide `canonicalize_with_recreated()`. It SHALL take the arguments of `canonicalize` and return a
-tuple of the `CanonicalState` and a set of identities. The set SHALL hold each existing view and function that the drop
-or its cascade created again. A view identity is `(schema, name)`. A function identity is
-`(schema, name, identity_args)`. `CanonicalState` SHALL keep three fields.
+The module SHALL provide `canonicalize_details()`. It SHALL take the arguments of `canonicalize` and return a
+`CanonicalDetails`. Its `state` field SHALL hold the `CanonicalState`. Its `recreated` field SHALL hold a set of
+identities. The set SHALL hold each existing view and function that the drop or its cascade created again. A view
+identity is `(schema, name)`. A function identity is `(schema, name, identity_args)`. `CanonicalState` SHALL keep three
+fields.
 
 #### Scenario: Only recreated objects
 

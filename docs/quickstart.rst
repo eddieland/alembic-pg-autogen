@@ -181,6 +181,13 @@ comment and the grants on the object. The new object gets the role that runs the
 manage grants with ``pg_grants``, the migration grants the declared privileges again after the create. The migration
 also drops and creates each trigger on a recreated view.
 
+Views that select from other views
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Autogenerate reads the dependencies between your views from the PostgreSQL catalog. The migration creates a referenced
+view before the views that select from it, and drops a dependent view before the views that it selects from. The order
+of the strings in ``pg_views`` does not matter. Functions and materialized views do not get this order.
+
 6. Check constraints
 --------------------
 

@@ -4,7 +4,7 @@
 - [x] 1.2 On `42P13` (function) or `42P16` (view), drop the object with `CASCADE`, execute the statement again, and
   execute the earlier statements again
 - [x] 1.3 Raise the original error when the drop fails, and every other error unchanged
-- [x] 1.4 Add `canonicalize_with_recreated()`. It compares object OIDs before and after the drops.
+- [x] 1.4 Add `canonicalize_details()`. It compares object OIDs before and after the drops.
 
 ## 2. Compare, operations, and render
 

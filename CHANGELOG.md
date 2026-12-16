@@ -16,6 +16,9 @@ This file lists the changes in each release. Breaking changes before 1.0 have a 
 - A view change that removes, renames, or retypes a column, and a function change to the return type, now render as
   `DROP` and `CREATE`. Before this fix, autogenerate failed on these changes
   ([#61](https://github.com/eddieland/alembic-pg-autogen/issues/61)).
+- Autogenerate orders view operations by the dependencies between views. A view that selects from another view is
+  created after it and dropped before it. The order of the strings in `pg_views` no longer matters
+  ([#63](https://github.com/eddieland/alembic-pg-autogen/issues/63)).
 
 ### Changed
 

@@ -19,12 +19,12 @@ from alembic_pg_autogen.canonicalize import (
     DeclaredGrants,
     canonicalize,
     canonicalize_check_constraints,
+    canonicalize_details,
     canonicalize_functions,
     canonicalize_grants,
     canonicalize_indexes,
     canonicalize_triggers,
     canonicalize_views,
-    canonicalize_with_recreated,
     choose_check_constraint_names,
     parse_grants,
 )
@@ -43,6 +43,7 @@ from alembic_pg_autogen.inspect import (
     inspect_grants,
     inspect_indexes,
     inspect_triggers,
+    inspect_view_dependencies,
     inspect_views,
 )
 from alembic_pg_autogen.ops import (
@@ -130,7 +131,7 @@ __all__: Final[Sequence[str]] = [
     "canonicalize_indexes",
     "canonicalize_triggers",
     "canonicalize_views",
-    "canonicalize_with_recreated",
+    "canonicalize_details",
     "choose_check_constraint_names",
     "classify_value_set_change",
     "compare_value_sets",
@@ -142,6 +143,7 @@ __all__: Final[Sequence[str]] = [
     "inspect_grants",
     "inspect_indexes",
     "inspect_triggers",
+    "inspect_view_dependencies",
     "inspect_views",
     "parse_grants",
     "parse_value_set",
