@@ -20,6 +20,13 @@ This file lists the changes in each release. Breaking changes before 1.0 have a 
   created after it and dropped before it. The order of the strings in `pg_views` no longer matters
   ([#63](https://github.com/eddieland/alembic-pg-autogen/issues/63)).
 
+### Added
+
+- A new plugin, `alembic_pg_autogen.warnings`, writes a comment above each operation that a person must review. The
+  operations are a possible column rename, a `NOT NULL` column without a server default value, and a column type change.
+  The plugin also logs each warning. The warnings never fail a run. Add `"~alembic_pg_autogen.warnings"` to
+  `autogenerate_plugins` to disable them ([#68](https://github.com/eddieland/alembic-pg-autogen/issues/68)).
+
 ### Changed
 
 - **Behavior change:** a new plugin, `alembic_pg_autogen.serverdefaults`, compares column server defaults on PostgreSQL.

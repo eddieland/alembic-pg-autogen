@@ -100,8 +100,9 @@ A wrong list fails silently in two directions. Neither direction raises an error
 To confirm what a run loaded, set `logging.getLogger("alembic.runtime.plugins").setLevel(logging.INFO)`. Each included
 plugin logs one `setting up autogenerate plugin ...` line. A correct configuration logs lines from **both** namespaces.
 It logs several `alembic.autogenerate.*` entries, above all `schemas` and `tables`, which drive the diff. It also logs
-`alembic_pg_autogen.compare`, `alembic_pg_autogen.checkconstraints`, `alembic_pg_autogen.indexes`, and
-`alembic_pg_autogen.serverdefaults`. Lines from one namespace only mean that your list is missing the other wildcard.
+`alembic_pg_autogen.compare`, `alembic_pg_autogen.checkconstraints`, `alembic_pg_autogen.indexes`,
+`alembic_pg_autogen.serverdefaults`, and `alembic_pg_autogen.warnings`. Lines from one namespace only mean that your
+list is missing the other wildcard.
 
 ## What gets managed
 
@@ -524,6 +525,30 @@ example is `now()` and `CURRENT_TIMESTAMP`. Write the default in the form that `
 
 Server default comparison is a separate plugin. To disable it, add `"~alembic_pg_autogen.serverdefaults"` to
 `autogenerate_plugins`.
+
+## Warnings for operations to review
+
+Two schemas do not show whether some changes are safe. Autogenerate emits an operation for each of them, and you must
+check it. The `alembic_pg_autogen.warnings` plugin writes a comment above each such operation in the migration file:
+
+```python
+# WARNING: Changes the type of column t.n. PostgreSQL can rewrite the table and holds an ACCESS EXCLUSIVE lock
+#   while it does.
+op.alter_column("t", "n", existing_type=sa.INTEGER(), type_=sa.BigInteger(), existing_nullable=True)
+```
+
+The plugin checks these operations in the upgrade:
+
+- `op.drop_column` on a table that also gets `op.add_column`: this can be a rename. A drop and an add lose the data. Use
+  `op.alter_column(..., new_column_name=...)` for a rename.
+- `op.add_column` with `nullable=False`, no identity or computed value, and no server default value: the add fails if
+  the table has rows. A `FetchedValue()` marker and a `NULL` default give no value.
+- `op.alter_column` with a new type: PostgreSQL can rewrite the table under an `ACCESS EXCLUSIVE` lock.
+
+The plugin also logs each warning, and a summary line, on the `alembic_pg_autogen.review_warnings` logger at the
+`WARNING` level. The warnings never fail a run, and they do not change the operations.
+
+To disable the warnings, add `"~alembic_pg_autogen.warnings"` to `autogenerate_plugins`.
 
 ## Grants
 
