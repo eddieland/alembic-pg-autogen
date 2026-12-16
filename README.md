@@ -159,16 +159,18 @@ A new input parameter name or type gives a new function identity. The migration 
 new one.
 
 PostgreSQL decides which form applies. Autogenerate runs your statement in a savepoint and handles the error code. A
-comment above the `DROP` in the migration states the reason. The `DROP` has no `CASCADE`, so a dependent object that the
-migration does not change makes the upgrade fail with an error that names that object. The drop also removes the comment
-and the grants on the object. When you manage grants with `pg_grants`, the migration grants the declared privileges
-again after the create.
+comment above the `DROP` in the migration states the reason. The `DROP` has no `CASCADE`. A dependent object that the
+migration does not change makes the upgrade fail, and the error names that object. The drop also removes the comment and
+the grants on the object. The new object gets the role that runs the migration as its owner. When you manage grants with
+`pg_grants`, the migration grants the declared privileges again after the create. The migration also drops and creates
+each trigger on a recreated view.
 
 ### Views that select from other views
 
 A view can select from another view. Autogenerate reads the dependencies between your views from the PostgreSQL catalog.
 The migration creates a referenced view before the views that select from it. The migration drops a dependent view
-before the views that it selects from. Views without a dependency between them keep the order of schema and name.
+before the views that it selects from. Views without a dependency between them keep the order of schema and name. A view
+can also stop selecting from a view that the migration drops. The migration then replaces that view before the drop.
 
 The order of the strings in `pg_views` does not matter. Autogenerate runs a statement again when it fails because a
 relation that another statement creates does not exist yet. A statement that names a relation that no statement creates

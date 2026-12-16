@@ -2,10 +2,10 @@
 
 ### Requirement: Drop and execute again when CREATE OR REPLACE cannot apply
 
-`canonicalize` SHALL execute each function statement and each view statement in its own nested savepoint. When a
-function statement fails with SQLSTATE `42P13`, or a view statement fails with SQLSTATE `42P16`, it SHALL drop the
-existing object with `CASCADE` and execute the statement again. It SHALL then execute the earlier statements of the same
-object type again. Every other error SHALL raise unchanged.
+`canonicalize` SHALL execute each function statement and each view statement in its own nested savepoint. A function
+statement can fail with SQLSTATE `42P13`, and a view statement can fail with SQLSTATE `42P16`. Then `canonicalize` SHALL
+drop the existing object with `CASCADE` and execute the statement again. It SHALL then execute the earlier statements of
+the same object type again. Every other error SHALL raise unchanged.
 
 #### Scenario: View column removed
 
@@ -33,8 +33,9 @@ object type again. Every other error SHALL raise unchanged.
 
 The module SHALL provide `canonicalize_details()`. It SHALL take the arguments of `canonicalize` and return a
 `CanonicalDetails`. Its `state` field SHALL hold the `CanonicalState`. Its `recreated` field SHALL hold a set of
-identities. The set SHALL hold each existing view `(schema, name)` and each existing function
-`(schema, name, identity_args)` that the drop or its cascade created again. `CanonicalState` SHALL keep three fields.
+identities. The set SHALL hold each existing view and function that the drop or its cascade created again. A view
+identity is `(schema, name)`. A function identity is `(schema, name, identity_args)`. `CanonicalState` SHALL keep three
+fields.
 
 #### Scenario: Only recreated objects
 

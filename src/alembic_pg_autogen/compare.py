@@ -19,7 +19,7 @@ from alembic_pg_autogen.canonicalize import (
     canonicalize_details,
     parse_grants,
 )
-from alembic_pg_autogen.diff import Action, diff, diff_grants
+from alembic_pg_autogen.diff import Action, TriggerOp, diff, diff_grants
 from alembic_pg_autogen.inspect import (
     current_schema,
     inspect_functions,
@@ -52,7 +52,7 @@ if TYPE_CHECKING:
     from alembic.autogenerate.api import AutogenContext
     from alembic.operations.ops import MigrateOperation, UpgradeOps
 
-    from alembic_pg_autogen.diff import FunctionOp, GrantOp, TriggerOp, ViewOp
+    from alembic_pg_autogen.diff import FunctionOp, GrantOp, ViewOp
     from alembic_pg_autogen.inspect import FunctionInfo, GrantInfo, TriggerInfo, ViewInfo
     from alembic_pg_autogen.sentinels import Ignored
 
@@ -164,9 +164,12 @@ def _compare_pg_objects(
 
     result = diff(current, desired)
 
+    trigger_ops = _recreate_view_triggers(
+        result.trigger_ops, current.triggers, desired.triggers, result.view_ops, recreated
+    )
     ops = _order_ops(
         result.function_ops,
-        result.trigger_ops,
+        trigger_ops,
         result.view_ops,
         recreated,
         _ViewDependencies(current=current_view_dependencies, desired=desired_view_dependencies),
@@ -371,13 +374,15 @@ def _compare_grants(
 
     *dropped* holds the ``(schema, name)`` of each table and view that this migration drops. *recreated* holds the
     ``(schema, name)`` of each view that this migration drops and creates again. The drop removes the grants of such a
-    view, so its current grants do not count, and the declared grants come out as ``GRANT`` after the create. See
+    view. So the current grants of the view become implicit revokes, and the declared grants become ``GRANT`` after
+    the create. The downgrade then grants the current privileges again on the old view. See
     :func:`_grant_migration_ops` for the two lists.
     """
     states = _grant_states(autogen_context, conn, pg_grants, schemas)
+    removed: list[GrantInfo] = []
     if recreated:
-        current = [g for g in states.current if not (g.object_type == "TABLE" and (g.schema, g.name) in recreated)]
-        states = states._replace(current=current)
+        removed = [g for g in states.current if g.object_type == "TABLE" and (g.schema, g.name) in recreated]
+        states = states._replace(current=[g for g in states.current if g not in removed])
     log.info("Found %d grants in database and %d declared grants", len(states.current), len(states.desired))
     for schema, name in sorted({(g.schema, g.name) for g in states.desired if (g.schema, g.name) in dropped}):
         log.warning(
@@ -386,10 +391,10 @@ def _compare_grants(
             schema,
             name,
         )
-    grant_ops = diff_grants(states.current, states.desired)
+    grant_ops = [*diff_grants(states.current, states.desired), *diff_grants(removed, [])]
     if not grant_ops:
         return [], []
-    return _grant_migration_ops(grant_ops, all_grant_privileges(conn), dropped, states.declared_all)
+    return _grant_migration_ops(grant_ops, all_grant_privileges(conn), dropped | recreated, states.declared_all)
 
 
 class _GrantStates(NamedTuple):
@@ -675,12 +680,17 @@ def _order_ops(
 
     *dependencies* orders the view operations. The view drops come dependent view first, over the current edges. The
     view creates and replaces come referenced view first, over the desired edges. Views without an edge between them
-    keep the ``(schema, name)`` order of the diff.
+    keep the ``(schema, name)`` order of the diff. Some replaces come before the view drops. See
+    :func:`_early_replaces`.
     """
     views = [_split_recreated(op, recreated) for op in view_ops]
     drop_views = [(op, recreate) for op, recreate in views if op.action is Action.DROP or recreate]
     create_views = [(op, recreate) for op, recreate in views if op.action is not Action.DROP]
+    early_views: list[tuple[ViewOp, bool]] = []
     if dependencies is not None:
+        early_views = _early_replaces(drop_views, create_views, dependencies)
+        create_views = [view for view in create_views if view not in early_views]
+        early_views = _sort_views(early_views, dependencies.desired, referenced_first=True)
         drop_views = _sort_views(drop_views, dependencies.current, referenced_first=False)
         create_views = _sort_views(create_views, dependencies.desired, referenced_first=True)
     functions = [_split_recreated(op, recreated) for op in function_ops]
@@ -692,7 +702,10 @@ def _order_ops(
             assert op.current is not None
             result.append(DropTriggerOp(op.current))
 
-    # 2. Drop views (frees functions for removal)
+    # 2. Replace the views that stop selecting from a dropped view, then drop views (frees functions for removal)
+    for view_op, _ in early_views:
+        assert view_op.current is not None and view_op.desired is not None
+        result.append(ReplaceViewOp(view_op.current, view_op.desired))
     for view_op, recreate in drop_views:
         assert view_op.current is not None
         result.append(DropViewOp(view_op.current, recreate=recreate))
@@ -730,6 +743,33 @@ def _order_ops(
             assert op.current is not None and op.desired is not None
             result.append(ReplaceTriggerOp(op.current, op.desired))
 
+    return result
+
+
+def _recreate_view_triggers(
+    trigger_ops: Sequence[TriggerOp],
+    current: Sequence[TriggerInfo],
+    desired: Sequence[TriggerInfo],
+    view_ops: Sequence[ViewOp],
+    recreated: AbstractSet[tuple[str, ...]],
+) -> Sequence[TriggerOp]:
+    """Drop and create each trigger on a view that the migration drops and creates again.
+
+    ``DROP VIEW`` also drops the triggers of the view. The diff has no operation for a trigger that does not change, so
+    the migration would lose it. For each such view, the function replaces the trigger operations with a ``DROP`` of
+    each current trigger and a ``CREATE`` of each declared trigger. :func:`_order_ops` puts the drops before the drop
+    of the view and the creates after the create of the view, so the downgrade restores the old triggers too.
+    """
+    views = {op.current[:-1] for op in view_ops if _split_recreated(op, recreated)[1] and op.current is not None}
+    if not views:
+        return trigger_ops
+
+    def on_view(trigger: TriggerInfo | None) -> bool:
+        return trigger is not None and (trigger.schema, trigger.table_name) in views
+
+    result = [op for op in trigger_ops if not (on_view(op.current) or on_view(op.desired))]
+    result.extend(TriggerOp(Action.DROP, trigger, None) for trigger in current if on_view(trigger))
+    result.extend(TriggerOp(Action.CREATE, None, trigger) for trigger in desired if on_view(trigger))
     return result
 
 
@@ -775,6 +815,41 @@ def _sort_views(
                 heapq.heappush(ready, other)
     order.extend(sorted(key for key, count in waiting.items() if count > 0))
     return [by_key[key] for key in order if key in by_key]
+
+
+def _early_replaces(
+    drop_views: Sequence[tuple[ViewOp, bool]],
+    create_views: Sequence[tuple[ViewOp, bool]],
+    dependencies: _ViewDependencies,
+) -> list[tuple[ViewOp, bool]]:
+    """Return the view replaces that must come before the view drops.
+
+    The current definition of such a view selects from a view that the migration drops. PostgreSQL refuses that drop
+    until the replace removes the reference. The new definition must not select from a view that the migration creates,
+    because the creates come after the drops.
+    """
+    dropped = {_view_key(op) for op, _ in drop_views}
+    created = {_view_key(op) for op, recreate in create_views if op.action is Action.CREATE or recreate}
+    current_refs = _references(dependencies.current)
+    desired_refs = _references(dependencies.desired)
+    return [
+        (op, recreate)
+        for op, recreate in create_views
+        if op.action is Action.REPLACE
+        and not recreate
+        and current_refs.get(_view_key(op), frozenset()) & dropped
+        and not desired_refs.get(_view_key(op), frozenset()) & created
+    ]
+
+
+def _references(
+    edges: Sequence[tuple[tuple[str, str], tuple[str, str]]],
+) -> Mapping[tuple[str, str], AbstractSet[tuple[str, str]]]:
+    """Map each dependent view to the views that it selects from."""
+    result: dict[tuple[str, str], set[tuple[str, str]]] = {}
+    for dependent, referenced in edges:
+        result.setdefault(dependent, set()).add(referenced)
+    return result
 
 
 def _view_key(op: ViewOp) -> tuple[str, str]:

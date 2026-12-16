@@ -53,8 +53,8 @@ class CanonicalDetails(NamedTuple):
     """The identities of the existing views and functions that the canonicalization dropped and created again.
 
     A view identity is ``(schema, name)``, as in ``ViewInfo[:-1]``. A function identity is
-    ``(schema, name, identity_args)``, as in ``FunctionInfo[:-1]``. For a changed object in this set, a migration must
-    use ``DROP`` and ``CREATE``, because ``CREATE OR REPLACE`` cannot apply the change.
+    ``(schema, name, identity_args)``, as in ``FunctionInfo[:-1]``. ``CREATE OR REPLACE`` cannot apply a change to an
+    object in this set. So the migration uses ``DROP`` and ``CREATE``.
     """
     view_dependencies: Sequence[tuple[tuple[str, str], tuple[str, str]]]
     """The ``(dependent, referenced)`` view pairs after the declared DDL ran. See :func:`inspect_view_dependencies`."""
@@ -941,9 +941,9 @@ def _execute_replacing(
 
     Each statement runs in its own nested savepoint. See :func:`_execute_one` for the error *sqlstate*.
 
-    A statement that fails with *retry_sqlstate* goes to a retry list. For views this is ``42P01`` (undefined table): the
-    view can select from a view that a later statement creates. The function runs passes over the retry list until the
-    list is empty. When a pass applies no statement, the error of the first statement that still fails raises. Every
+    A statement that fails with *retry_sqlstate* goes to a retry list. For views this is ``42P01`` (undefined table).
+    The view can select from a view that a later statement creates. The function runs passes over the retry list until
+    the list is empty. When a pass applies no statement, the error of the first statement that still fails raises. Every
     other error raises at once.
 
     Returns:
@@ -977,9 +977,10 @@ def _execute_one(
     When the statement fails with *sqlstate*, the function drops the object with ``CASCADE`` and executes the statement
     again. Before the first drop, the function fills an empty *before* with :func:`_object_oids`. ``CREATE OR REPLACE``
     keeps the OID of an object, so the *applied* statements do not change the snapshot. The cascade can remove an object
-    that an *applied* statement created, so the *applied* statements run again, in their order. They are idempotent
-    because of ``OR REPLACE``. When the drop fails, for example because the object does not exist, the original error
-    raises. Every other error raises unchanged, after the savepoint rolls back.
+    that an *applied* statement created, so :func:`_replay` executes the *applied* statements again. They are idempotent
+    because of ``OR REPLACE``. The drop, the statement, and the replay run in one nested savepoint. When one of them
+    fails, the savepoint rolls back and the dropped objects exist again. When the drop fails, for example because the
+    object does not exist, the original error raises. Every other error raises unchanged.
 
     Returns:
         ``True`` when the function dropped the object.
@@ -996,23 +997,54 @@ def _execute_one(
             raise
         if not before:
             before.update(_object_oids(conn))
-        drop = conn.begin_nested()
+        recreate = conn.begin_nested()
         try:
             conn.execute(text(f"{postgast.to_drop(ddl)} CASCADE"))
         except DBAPIError:
-            drop.rollback()
+            recreate.rollback()
             raise exc from None
-        drop.commit()
+        try:
+            conn.execute(statement)
+            _replay(conn, applied)
+        except DBAPIError:
+            recreate.rollback()
+            raise
+        recreate.commit()
         log.debug("Dropped the existing object of %r, because CREATE OR REPLACE cannot change it", ddl)
-        conn.execute(statement)
-        for earlier in applied:
-            conn.execute(text(postgast.ensure_or_replace(earlier)))
         return True
     attempt.commit()
     return False
 
 
-def _object_oids(conn: Connection) -> dict[tuple[str, ...], int]:
+def _replay(conn: Connection, statements: Sequence[str]) -> None:
+    """Execute *statements* again as ``CREATE OR REPLACE``, and retry each one that fails with ``42P01``.
+
+    A cascade can remove a chain of views. The declared order of the chain can put a dependent view first, so a view
+    can fail because the view that it selects from does not exist yet. The function runs passes until every statement
+    succeeds. When a pass applies no statement, the error of the first statement that still fails raises.
+    """
+    import postgast
+
+    pending = list(statements)
+    while pending:
+        failed: list[tuple[str, DBAPIError]] = []
+        for ddl in pending:
+            attempt = conn.begin_nested()
+            try:
+                conn.execute(text(postgast.ensure_or_replace(ddl)))
+            except DBAPIError as exc:
+                attempt.rollback()
+                if _sqlstate(exc) != _UNDEFINED_TABLE:
+                    raise
+                failed.append((ddl, exc))
+            else:
+                attempt.commit()
+        if len(failed) == len(pending):
+            raise failed[0][1]
+        pending = [ddl for ddl, _ in failed]
+
+
+def _object_oids(conn: Connection) -> Mapping[tuple[str, ...], int]:
     """Map the identity of each view and function in the catalog to its OID.
 
     A dropped and created object gets a new OID. :func:`canonicalize_details` compares two snapshots to find
@@ -1034,11 +1066,16 @@ JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
 WHERE p.prokind IN ('f', 'p')
   AND n.nspname NOT IN ('pg_catalog', 'information_schema')
 """
-"""Read the identity and the OID of each view and function, in the forms of ``ViewInfo[:-1]`` and ``FunctionInfo[:-1]``."""
+"""Read the identity and the OID of each view and function.
+
+The identities have the forms of ``ViewInfo[:-1]`` and ``FunctionInfo[:-1]``.
+"""
 
 _CANNOT_REPLACE_VIEW: Final = "42P16"
-_UNDEFINED_TABLE: Final = "42P01"
 """SQLSTATE ``invalid_table_definition``, from ``CREATE OR REPLACE VIEW`` that changes an existing column."""
+
+_UNDEFINED_TABLE: Final = "42P01"
+"""SQLSTATE ``undefined_table``, from a view that selects from a view that does not exist yet."""
 
 _CANNOT_REPLACE_FUNCTION: Final = "42P13"
 """SQLSTATE ``invalid_function_definition``, from ``CREATE OR REPLACE FUNCTION`` that changes the result type."""

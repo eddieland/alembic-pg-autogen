@@ -175,10 +175,11 @@ that statement, so the migration drops the object and creates it again:
   the new one.
 
 PostgreSQL decides which form applies. Autogenerate runs your statement in a savepoint and handles the error code. A
-comment above the ``DROP`` in the migration states the reason. The ``DROP`` has no ``CASCADE``, so a dependent object
-that the migration does not change makes the upgrade fail with an error that names that object. The drop also removes
-the comment and the grants on the object. When you manage grants with ``pg_grants``, the migration grants the declared
-privileges again after the create.
+comment above the ``DROP`` in the migration states the reason. The ``DROP`` has no ``CASCADE``. A dependent object
+that the migration does not change makes the upgrade fail, and the error names that object. The drop also removes the
+comment and the grants on the object. The new object gets the role that runs the migration as its owner. When you
+manage grants with ``pg_grants``, the migration grants the declared privileges again after the create. The migration
+also drops and creates each trigger on a recreated view.
 
 Views that select from other views
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
