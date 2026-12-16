@@ -10,8 +10,9 @@ functions, triggers, or views. Issue #62 asks for a fix.
 - `_compare_pg_objects` filters both sides of the comparison after canonicalization and before `diff()`.
 - The type strings are `"function"`, `"trigger"`, and `"view"`. `parent_names` holds `schema_name`, with `None` for the
   default schema. A trigger also gets `table_name`.
-- A database object goes through `include_name`, then `include_object` with `reflected=True`. A declared object goes
-  through `include_object` only, with `reflected=False` and the database object of the same identity as `compare_to`.
+- The calls match the Alembic calls for tables. `include_name` gets each database object. `include_object` gets each
+  declared object with `reflected=False`. Its `compare_to` is the database object of the same identity, or `None`.
+- `include_object` gets each database object with no declared counterpart, with `reflected=True` and `compare_to=None`.
 - A rejected object leaves both sides. Each declared object that a filter rejects gets one warning.
 
 ## Non-goals

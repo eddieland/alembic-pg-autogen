@@ -31,13 +31,14 @@ jobs:
       # https://docs.astral.sh/uv/guides/integration/github/
 
       - name: Checkout (official GitHub action)
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           # Important for versioning plugins:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Install uv (official Astral action)
-        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         with:
           # Update this as needed:
           version: "0.10.2"
@@ -97,14 +98,14 @@ jobs:
 
       - name: Upload coverage to Codecov
         if: matrix.python-version == '3.12'
-        uses: codecov/codecov-action@75cd11691c0faa626561e295848008c8a7dddffe # v5
+        uses: codecov/codecov-action@75cd11691c0faa626561e295848008c8a7dddffe # v5.5.4
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage.xml
           fail_ci_if_error: false
 
   # The build job runs the suite on PostgreSQL 18 (the default of --pg-version). This job runs the whole suite on the
-  # older supported major versions, with one Python version, because the canonical forms that the server prints
+  # older supported major versions, with one Python version. The canonical forms that the server prints
   # (pg_get_functiondef, pg_get_viewdef, pg_get_expr) can change between major versions.
   #
   # pg_dump must be at least as new as the server. A newer pg_dump writes settings and syntax that an older server
@@ -127,12 +128,13 @@ jobs:
 
     steps:
       - name: Checkout (official GitHub action)
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Install uv (official Astral action)
-        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         with:
           version: "0.10.2"
           enable-cache: true
@@ -156,3 +158,32 @@ jobs:
         env:
           ALEMBIC_PG_AUTOGEN_REQUIRE_PG_DUMP: "1"
           ALEMBIC_PG_AUTOGEN_TEST_PG_USER: ${{ matrix.pg-user }}
+
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      # Static analysis of the workflows themselves. Findings fail the job and show up as annotations.
+      - uses: zizmorcore/zizmor-action@45d7276c9ca790aabd705e31ca99c6185c3e76dd # v0.8.1
+        with:
+          advanced-security: false
+
+  # The rulesets require only this check. It passes when every job in `needs` passes. Add each new job to `needs`.
+  ci-passed:
+    if: ${{ always() }}
+    needs: [build, pg-versions, zizmor]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check that every job succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
+          jq -e 'all(.[]; .result == "success")' <<<"$NEEDS" >/dev/null
