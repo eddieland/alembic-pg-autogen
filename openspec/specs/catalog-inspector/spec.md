@@ -494,3 +494,32 @@ It uses `pg_get_indexdef()` for the canonical definition. It returns a sequence 
 
 - **WHEN** `inspect_indexes` is called
 - **THEN** it runs exactly one SQL query
+
+### Requirement: Read the dependencies between views
+
+The module SHALL provide `inspect_view_dependencies(conn, schemas=None)`. It SHALL return `(dependent, referenced)`
+pairs, each side a `(schema, name)` tuple. Both sides SHALL be regular views. The schema filter SHALL apply to the
+dependent view. The pairs SHALL come in the order of dependent schema, dependent name, referenced schema, and referenced
+name.
+
+#### Scenario: View over a table
+
+- **WHEN** a view selects from a table only
+- **THEN** the result holds no pair for that view
+
+#### Scenario: View over a view in another schema
+
+- **WHEN** view `dep_b.over_view` selects from view `dep_a.over_table`
+- **THEN** the result holds `(("dep_b", "over_view"), ("dep_a", "over_table"))`
+
+### Requirement: Read column defaults from the PostgreSQL catalog
+
+The module SHALL provide `ServerDefaultInfo` with the fields `schema`, `table_name`, `column_name`, and `expression`. It
+SHALL provide `inspect_server_defaults(conn, schemas=None, table_names=None)`. The function SHALL read
+`pg_get_expr(adbin, adrelid)` from `pg_attrdef` in one query. It SHALL omit generated columns and dropped columns. It
+SHALL include the tables that an extension owns.
+
+#### Scenario: Generated column
+
+- **WHEN** a table has a column with `DEFAULT 1` and a generated column
+- **THEN** the result holds the default of the first column only
