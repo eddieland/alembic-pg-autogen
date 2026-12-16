@@ -4,7 +4,13 @@ This file lists the changes in each release of alembic-pg-autogen. The top secti
 since the last release. A change that can break existing code has a **Breaking:** label. The
 [GitHub releases](https://github.com/eddieland/alembic-pg-autogen/releases) list every pull request.
 
-## 0.6.1 (unreleased)
+## 0.7.0 (unreleased)
+
+### Added
+
+- The `alembic_pg_autogen.warnings` plugin warns about two more operations. A `drop_table` next to a `create_table` in
+  the same schema can be a renamed table. An `alter_column` that sets `NOT NULL` fails if a row holds `NULL`
+  ([#88](https://github.com/eddieland/alembic-pg-autogen/issues/88)).
 
 ## 0.6.0 (2026-12-16)
 

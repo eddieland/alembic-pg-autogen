@@ -3,12 +3,15 @@
 Two schemas do not show whether some changes are safe. Autogenerate still emits an operation for each of them:
 
 - A drop and an add of columns on one table can be a rename. The drop loses the data.
+- A drop and a create of tables in one schema can be a rename. The drop loses the data.
 - A ``NOT NULL`` column without a server default value fails to add to a table that has rows.
+- ``SET NOT NULL`` on a column fails if a row holds ``NULL``. PostgreSQL scans the table under an ``ACCESS EXCLUSIVE``
+  lock.
 - A column type change can rewrite the table under an ``ACCESS EXCLUSIVE`` lock.
 
 This plugin (``alembic_pg_autogen.warnings``) runs after all other comparators. It marks each such operation in
 :attr:`~alembic.operations.ops.MigrateOperation.info`. It logs one warning for each marked operation. The renderers of
-the three operation types write the warning as a comment above the operation in the migration file. The warnings never
+the marked operation types write the warning as a comment above the operation in the migration file. The warnings never
 fail a run. Add ``~alembic_pg_autogen.warnings`` to ``autogenerate_plugins`` to disable them.
 """
 
@@ -64,8 +67,22 @@ def _review_warnings(upgrade_ops: ops.UpgradeOps) -> list[tuple[ops.MigrateOpera
     for op in column_ops:
         if isinstance(op, ops.AddColumnOp):
             added[op.schema, op.table_name].append(op.column.name)
+    created: dict[str | None, list[str]] = defaultdict(list)
+    for op in upgrade_ops.ops:
+        if isinstance(op, ops.CreateTableOp):
+            created[op.schema].append(op.table_name)
 
     found: list[tuple[ops.MigrateOperation, str]] = []
+    for op in upgrade_ops.ops:
+        if isinstance(op, ops.DropTableOp) and created.get(op.schema):
+            names = ", ".join(_table_name(op.schema, name) for name in created[op.schema])
+            found.append((
+                op,
+                _printable(
+                    f"Drops table {_table_name(op.schema, op.table_name)} and creates table {names} in the same "
+                    + "schema. If this is a rename, use op.rename_table(). A drop and a create lose the data."
+                ),
+            ))
     for op in column_ops:
         table = _table_name(op.schema, op.table_name)
         if isinstance(op, ops.DropColumnOp) and added.get((op.schema, op.table_name)):
@@ -85,14 +102,24 @@ def _review_warnings(upgrade_ops: ops.UpgradeOps) -> list[tuple[ops.MigrateOpera
                     + "the table has rows. Add the column as nullable, fill it, and then set NOT NULL."
                 ),
             ))
-        elif isinstance(op, ops.AlterColumnOp) and op.modify_type is not None:
-            found.append((
-                op,
-                _printable(
-                    f"Changes the type of column {table}.{op.column_name}. PostgreSQL can rewrite the table and "
-                    + "holds an ACCESS EXCLUSIVE lock while it does."
-                ),
-            ))
+        elif isinstance(op, ops.AlterColumnOp):
+            if op.modify_type is not None:
+                found.append((
+                    op,
+                    _printable(
+                        f"Changes the type of column {table}.{op.column_name}. PostgreSQL can rewrite the table and "
+                        + "holds an ACCESS EXCLUSIVE lock while it does."
+                    ),
+                ))
+            if op.modify_nullable is False and op.existing_nullable is not False:
+                found.append((
+                    op,
+                    _printable(
+                        f"Sets NOT NULL on column {table}.{op.column_name}. This fails if a row holds NULL. "
+                        + "PostgreSQL scans the table and holds an ACCESS EXCLUSIVE lock while it does. Fill the "
+                        + "NULL values first."
+                    ),
+                ))
     return found
 
 
@@ -164,5 +191,5 @@ def _wrap_renderer(op_type: type[ops.MigrateOperation]) -> None:
     renderers.dispatch_for(op_type, replace=True)(_render_with_warnings)
 
 
-for _op_type in (ops.AddColumnOp, ops.DropColumnOp, ops.AlterColumnOp):
+for _op_type in (ops.AddColumnOp, ops.DropColumnOp, ops.AlterColumnOp, ops.DropTableOp):
     _wrap_renderer(_op_type)

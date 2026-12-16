@@ -17,6 +17,8 @@ log the warning at the `WARNING` level. It SHALL escape each character in the wa
 - An `add_column` with `nullable=False`, no identity, no computed value, and no server default value. A `FetchedValue`
   marker and a literal `NULL` default give no value.
 - An `alter_column` that changes the column type.
+- A `drop_table` in a schema that also gets a `create_table` in the same upgrade.
+- An `alter_column` that sets `nullable=False` on a column that is not already `NOT NULL`.
 
 #### Scenario: Possible rename
 
@@ -37,6 +39,16 @@ log the warning at the `WARNING` level. It SHALL escape each character in the wa
 
 - **WHEN** the model changes column `t.n` from `integer` to `bigint`
 - **THEN** the comment above `op.alter_column` names the `ACCESS EXCLUSIVE` lock
+
+#### Scenario: Possible table rename
+
+- **WHEN** the database has table `old_t` and the model has table `new_t` instead, in the same schema
+- **THEN** the comment above `op.drop_table('old_t')` names both tables and `op.rename_table()`
+
+#### Scenario: SET NOT NULL
+
+- **WHEN** the model changes column `t.n` from nullable to `nullable=False`
+- **THEN** the comment above `op.alter_column` says that the statement fails if a row holds `NULL`
 
 #### Scenario: Column that needs no review
 
