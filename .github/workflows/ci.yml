@@ -79,7 +79,7 @@ jobs:
       # The same build as Read the Docs (.readthedocs.yaml). A broken docs/conf.py or a missing page fails it.
       - name: Build docs (Sphinx)
         if: matrix.python-version == '3.12'
-        run: uv run --group docs sphinx-build --keep-going -b html docs docs/_build/html
+        run: uv run --group docs sphinx-build --fail-on-warning --keep-going -b html docs docs/_build/html
 
       # The squash tests need pg_dump. With ALEMBIC_PG_AUTOGEN_REQUIRE_PG_DUMP, a missing pg_dump fails them.
       # Install pg_dump from the PostgreSQL apt repository, because the Ubuntu package can lag a minor release behind
