@@ -14,7 +14,7 @@ having to explicitly ask.
 
 ```bash
 make install     # uv sync --all-extras
-make lint        # Runs mdformat, brash, ruff check --fix, ruff format, codespell, basedpyright --stats
+make lint        # Runs rumdl, brash, ruff check --fix, ruff format, codespell, basedpyright --stats
 make test        # uv run pytest
 make build       # uv build
 make upgrade     # uv sync --upgrade --all-extras --dev
@@ -41,15 +41,10 @@ uv run pytest -k "test_name"
   imports. All public modules/functions/classes in `src/` require docstrings; tests are exempt.
 - **BasedPyright**: Type checker. Configured in pyproject.toml with several strict rules relaxed (reportAny,
   reportUnusedCallResult, etc.).
-- **mdformat**: Markdown formatter (wrap 120, LF line endings). Plugins: mdformat-gfm (GitHub Flavored Markdown),
-  mdformat-pyproject (config from pyproject.toml), mdformat-ruff (formats Python code blocks). Runs on `make fmt` and as
-  a prek hook.
-- **Always run mdformat after changing any markdown file**: `README.md`, `CHANGELOG.md`, `CLAUDE.md`, and anything under
-  `docs/`. Run `make fmt` (or `uv run mdformat README.md CHANGELOG.md CLAUDE.md`) and confirm with
-  `uv run mdformat --check README.md CHANGELOG.md CLAUDE.md`, which is what CI gates on: a bullet wrapped short of 120
-  characters is enough to fail the build. The `PostToolUse` hook in `.claude/settings.json` formats markdown
-  automatically, but only for files written with the Edit/Write tools. Markdown written through the shell (heredocs,
-  `sed`, scripts) bypasses the hook. Re-run the check after any late edit.
+- **rumdl**: Markdown linter and formatter, with every default rule at 120 columns (`[tool.rumdl]` in
+  `pyproject.toml`). `make fmt` runs `rumdl fmt .`, and CI runs `rumdl check .` over every Markdown file. The
+  `PostToolUse` hook in `.claude/settings.json` formats a Markdown file written with the Edit or Write tool. Markdown
+  written through the shell does not pass the hook, so run `make fmt` after it.
 - **Codespell**: Spell checking on src, tests, docs, and markdown files. Codespell reports problems. It does not change
   files, because its dictionary does not know the vocabulary of this project. For example, it once changed `brin` to
   "bring" in the README. Add a correct word that codespell reports to `ignore-words-list` in `pyproject.toml`.
@@ -60,7 +55,7 @@ uv run pytest -k "test_name"
   function fills. `make fmt` runs brash before ruff. CI runs `brash --check` and shows the diff of each change that
   brash would make. `[tool.brash]` in `pyproject.toml` sets `target-version = "py310"`. brash needs Python 3.12 or
   later.
-- `make fmt` runs mdformat, brash, and `ruff check --fix`. These tools change files in place, so `make lint` also
+- `make fmt` runs rumdl, brash, and `ruff check --fix`. These tools change files in place, so `make lint` also
   changes files.
 - **Module ordering**: Public API functions first, `_private` helpers after, generally in order of usefulness to someone
   reading the module. Do not use visual fences/separators (e.g. `# ---- Private helpers ----`) to demarcate sections.

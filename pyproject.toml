@@ -55,15 +55,12 @@ dev = [
     # and CI checks them. brash needs Python 3.12 or later. The [tool.brash] table below configures it.
     "brash>=0.3.0 ; python_full_version >= '3.12'",
     "codespell>=2.4.1",
-    "mdformat-gfm>=0.4",
-    "mdformat-pyproject>=0.0.2",
-    "mdformat-ruff>=0.1",
-    "mdformat>=0.7.22",
     "psycopg[binary]",
     "pytest-cov>=6.0",
     "pytest-sugar>=1.1.1",
     "pytest>=9.0.2",
     "ruff>=0.15.1",
+    "rumdl>=0.3.11",
     "testcontainers[postgres]",
 ]
 
@@ -177,9 +174,22 @@ reportUnreachable = false
 # reportUnknownVariableType = false
 # reportUnknownArgumentType = false
 
-[tool.mdformat]
-wrap = 120
-end_of_line = "lf"
+# Markdown: every default rule. Tables and code blocks may run past the line length: neither can be wrapped.
+[tool.rumdl]
+line-length = 120
+exclude = ["docs/_build"]
+
+[tool.rumdl.MD013]
+tables = false
+code-blocks = false
+
+# The README's logo block is HTML, the one way Markdown can center an image and set its width.
+[tool.rumdl.MD033]
+allowed-elements = ["img", "p"]
+
+[tool.rumdl.per-file-ignores]
+# An include of CHANGELOG.md, not a document: the heading is in the file it includes.
+"docs/changelog.md" = ["MD041"]
 
 [tool.codespell]
 skip = "uv.lock"

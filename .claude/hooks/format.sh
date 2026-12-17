@@ -20,6 +20,6 @@ case "$FILE_PATH" in
         uv run ruff format --quiet "$FILE_PATH" 2>/dev/null
         ;;
     *.md)
-        uv run mdformat "$FILE_PATH" 2>/dev/null
+        uv run rumdl fmt --quiet "$FILE_PATH" 2>/dev/null || true
         ;;
 esac

@@ -11,14 +11,14 @@ repos:
       - id: check-yaml
       - id: check-toml
 
-  - repo: https://github.com/hukkin/mdformat
-    rev: 0.7.22
+  # The rumdl that uv.lock pins, so the hook and CI agree.
+  - repo: local
     hooks:
-      - id: mdformat
-        additional_dependencies:
-          - mdformat-gfm
-          - mdformat-pyproject
-          - mdformat-ruff
+      - id: rumdl-fmt
+        name: rumdl fmt
+        language: system
+        entry: uv run --no-sync rumdl fmt
+        types: [markdown]
 
   - repo: https://github.com/codespell-project/codespell
     rev: v2.4.1
