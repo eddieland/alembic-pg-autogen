@@ -7,9 +7,11 @@ build:
   tools:
     python: "3.12"
   jobs:
-    # The docs show the version, which comes from the latest git tag. Read the Docs clones the last 50 commits only.
+    # The docs show the version, which comes from the latest git tag. Read the Docs clones the last 50 commits and
+    # prunes the tags. Two commands: `--unshallow` fails on a repository with fewer than 50 commits.
     post_checkout:
-      - git fetch --unshallow --tags || true
+      - git fetch --unshallow || true
+      - git fetch --tags --force
     pre_create_environment:
       - asdf plugin add uv
       - asdf install uv latest
