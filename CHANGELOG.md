@@ -4,7 +4,7 @@ This file lists the changes in each release of alembic-pg-autogen. The top secti
 since the last release. A change that can break existing code has a **Breaking:** label. The
 [GitHub releases](https://github.com/eddieland/alembic-pg-autogen/releases) list every pull request.
 
-## 0.7.1 (unreleased)
+## 0.7.1 (2026-12-17)
 
 ### Removed
 
