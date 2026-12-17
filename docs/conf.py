@@ -14,8 +14,10 @@ release = package_version(project).partition("+")[0]
 version = ".".join(release.split(".")[:2])
 
 extensions = [
-    "autodoc2",
+    "sphinx.ext.autodoc",
     "sphinx.ext.intersphinx",
+    "sphinx.ext.napoleon",
+    "sphinx.ext.viewcode",
     "sphinx_copybutton",
     "sphinx_llms_txt",
     "sphinxext.opengraph",
@@ -37,9 +39,15 @@ llms_txt_summary = metadata(project)["Summary"]
 # An anchor for each changelog heading.
 myst_heading_anchors = 3
 
-# -- autodoc2 ----------------------------------------------------------------
-autodoc2_packages = ["../src/alembic_pg_autogen"]
-autodoc2_render_plugin = "rst"
+# -- autodoc -----------------------------------------------------------------
+# docs/api.rst lists the public API by hand. The type hints go in each parameter's description, not the signature.
+autodoc_member_order = "bysource"
+autodoc_typehints = "description"
+
+# -- Napoleon ------------------------------------------------------------------
+# The docstrings are Google style.
+napoleon_google_docstring = True
+napoleon_numpy_docstring = False
 
 # -- Intersphinx --------------------------------------------------------------
 intersphinx_mapping = {

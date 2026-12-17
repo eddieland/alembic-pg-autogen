@@ -39,7 +39,7 @@ test-unit: ## Run unit tests only (no Docker required)
 ##@ Documentation
 
 docs: ## Build HTML documentation
-	uv run --group docs sphinx-build --keep-going -b html docs docs/_build/html
+	uv run --group docs sphinx-build --fail-on-warning --keep-going -b html docs docs/_build/html
 
 docs-live: ## Serve docs with live reload (requires sphinx-autobuild)
 	uv run --group docs --with sphinx-autobuild sphinx-autobuild docs docs/_build/html

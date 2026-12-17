@@ -23,6 +23,4 @@ build:
 
 sphinx:
   configuration: docs/conf.py
-  # Warnings do not fail the build yet. autodoc2 renders the Google docstrings as plain reStructuredText, which gives
-  # docutils warnings (https://github.com/eddieland/alembic-pg-autogen/issues/97).
-  fail_on_warning: false
+  fail_on_warning: true
