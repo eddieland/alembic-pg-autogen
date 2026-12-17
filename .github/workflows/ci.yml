@@ -60,6 +60,35 @@ jobs:
       - name: Check formatting (mdformat)
         run: uv run mdformat --check README.md CHANGELOG.md CLAUDE.md
 
+      # The newest `vX.Y.Z` tag is a release. Its section of CHANGELOG.md must have a date, and no entry added after the
+      # tag: a change made after a release goes in a new `## X.Y.Z (unreleased)` section above it. An entry is known by
+      # its `[#NNN]` link, so a fix to the text of a released entry passes.
+      - name: Check CHANGELOG.md against the newest release
+        if: matrix.python-version == '3.12'
+        run: |
+          latest=$(grep -E -m 1 '^v[0-9]+\.[0-9]+\.[0-9]+$' < <(git tag --list 'v*' --sort=-version:refname) || true)
+          if [[ -z $latest ]]; then
+            echo "No release tag yet, so there is nothing to check."
+            exit 0
+          fi
+          version=${latest#v}
+          # The lines of one version's section: from its `## X.Y.Z (` heading to the next `## ` heading.
+          section() { awk -v v="## $1 (" '/^## /{ if (found) exit; if (index($0, v) == 1) found = 1 } found'; }
+          links() { grep -oE '\[#[0-9]+\]' | sort -u || true; }
+          if grep -qxF "## $version (unreleased)" CHANGELOG.md; then
+            echo "::error::$latest is released, but CHANGELOG.md still has '## $version (unreleased)'." \
+              "Write the release date in place of 'unreleased'."
+            exit 1
+          fi
+          added=$(comm -13 <(git show "$latest:CHANGELOG.md" | section "$version" | links) \
+            <(section "$version" < CHANGELOG.md | links) | tr '\n' ' ')
+          if [[ -n $added ]]; then
+            echo "::error::CHANGELOG.md has new entries ($added) under $version, which $latest released." \
+              "Move them to a new '## X.Y.Z (unreleased)' section above it."
+            exit 1
+          fi
+          echo "CHANGELOG.md matches $latest: $version has a date and no entries added since the release."
+
       - name: Check spelling (codespell)
         run: uv run codespell src tests README.md CHANGELOG.md CLAUDE.md
 

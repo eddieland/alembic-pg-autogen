@@ -113,10 +113,13 @@ Not allowed:
 - Raise the version in the top heading when a change needs a larger release. Before 1.0, a new feature or a breaking
   change raises the minor version. A fix raises the patch version.
 - Do not edit the sections of released versions. The exception is a fix to a mistake.
-- The Tag workflow (`.github/workflows/tag.yml`) reads the version in the top heading before it creates the tag. If the
-  tag has another version, the workflow stops and creates no tag. The heading can end in `(unreleased)` or a date.
-- After the release, one pull request writes the release date in place of `unreleased`. The same pull request adds a new
-  empty `## X.Y.Z (unreleased)` section with the next patch version.
+- A release starts with a pull request that writes the release date (UTC) in place of `unreleased`. After it merges, run
+  the Tag workflow (`.github/workflows/tag.yml`). The workflow stops and creates no tag if the top heading has no date,
+  or names another version than the tag.
+- After a release, the top section has a date. The next pull request with a change that a user can see adds a new
+  `## X.Y.Z (unreleased)` section above it, with the next patch version. Never add an entry to the section of a released
+  version. CI fails if the newest release still says `unreleased`, or if its section has an entry that the tag does not
+  have.
 
 ## Python Version
 
