@@ -19,6 +19,7 @@ declare your DDL strings, and ``alembic revision --autogenerate`` writes the ``C
    migrating
    squash
    api
+   changelog
 
 Documentation for language models
 ---------------------------------

@@ -1,10 +1,17 @@
 """Sphinx configuration for alembic-pg-autogen documentation."""
 
 import os
+from importlib.metadata import metadata
+from importlib.metadata import version as package_version
 
 project = "alembic-pg-autogen"
-copyright = "2026, eddie.land"  # noqa: A001
+project_copyright = "2026, eddie.land"
 author = "Edward Jones"
+
+# The installed package's version, which comes from the latest git tag. A build between two tags gives a dev version,
+# such as 0.7.1.dev3. The part after `+` is the commit, which the page does not need.
+release = package_version(project).partition("+")[0]
+version = ".".join(release.split(".")[:2])
 
 extensions = [
     "autodoc2",
@@ -12,10 +19,23 @@ extensions = [
     "sphinx_copybutton",
     "sphinx_llms_txt",
     "sphinxext.opengraph",
+    # Markdown pages: the changelog page includes CHANGELOG.md.
+    "myst_parser",
 ]
 
+# Read the Docs serves each version at /<language>/<version>/ and gives its URL here. sphinx-llms-txt and OpenGraph
+# write absolute links from it. A local build uses the URL of the stable version.
+html_baseurl = os.environ.get("READTHEDOCS_CANONICAL_URL", "https://alembic-pg-autogen.readthedocs.io/en/stable/")
+
 # -- Open Graph ----------------------------------------------------------------
-ogp_site_url = "https://alembic-pg-autogen.readthedocs.io/"
+ogp_site_url = html_baseurl
+
+# -- llms.txt ------------------------------------------------------------------
+llms_txt_summary = metadata(project)["Summary"]
+
+# -- MyST ----------------------------------------------------------------------
+# An anchor for each changelog heading.
+myst_heading_anchors = 3
 
 # -- autodoc2 ----------------------------------------------------------------
 autodoc2_packages = ["../src/alembic_pg_autogen"]
@@ -29,17 +49,12 @@ intersphinx_mapping = {
 }
 
 # -- HTML output ---------------------------------------------------------------
+# The sidebar shows the version, so a reader knows which release the page describes.
 html_theme = "furo"
 html_logo = "logo.png"
-html_title = "alembic-pg-autogen"
+html_title = f"{project} {release}"
 html_theme_options = {
     "source_repository": "https://github.com/eddieland/alembic-pg-autogen",
     "source_branch": "main",
     "source_directory": "docs/",
 }
-
-# Read the Docs serves docs at /<lang>/<version>/, so absolute links generated
-# by sphinx_llms_txt (which prepend html_baseurl, defaulting to "/") would
-# point at the domain root and 404. Use the canonical URL provided by RTD so
-# llms.txt links resolve correctly across versions.
-html_baseurl = os.environ.get("READTHEDOCS_CANONICAL_URL", "")

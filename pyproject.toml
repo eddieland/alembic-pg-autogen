@@ -33,16 +33,6 @@ dependencies = [
     "sqlalchemy>=2",
 ]
 
-[project.optional-dependencies]
-docs = [
-    "sphinx>=8",
-    "furo>=2024.8",
-    "sphinx-copybutton>=0.5",
-    "sphinx-autodoc2>=0.5",
-    "sphinx-llms-txt>=0.7",
-    "sphinxext-opengraph>=0.9",
-]
-
 [project.urls]
 Documentation = "https://alembic-pg-autogen.readthedocs.io"
 Repository = "https://github.com/eddieland/alembic-pg-autogen"
@@ -50,6 +40,16 @@ Issues = "https://github.com/eddieland/alembic-pg-autogen/issues"
 Changelog = "https://github.com/eddieland/alembic-pg-autogen/blob/main/CHANGELOG.md"
 
 [dependency-groups]
+# What Read the Docs installs to build docs/, and `make docs` with it.
+docs = [
+    "sphinx>=8",
+    "furo>=2024.8",
+    "myst-parser>=4.0",
+    "sphinx-copybutton>=0.5",
+    "sphinx-autodoc2>=0.5",
+    "sphinx-llms-txt>=0.7",
+    "sphinxext-opengraph>=0.9",
+]
 dev = [
     "basedpyright>=1.38.0",
     # Codemods that hold the code to its conventions, such as Final on every module constant. `make fmt` applies them,
