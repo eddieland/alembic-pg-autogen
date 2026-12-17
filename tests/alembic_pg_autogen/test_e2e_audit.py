@@ -31,7 +31,7 @@ def _autogenerate(project: AlembicProject, **attrs: object) -> str:
     script = revision(cfg, message="test", autogenerate=True)
     assert script is not None
 
-    versions_dir = Path(cfg.get_main_option("script_location")) / "versions"  # pyright: ignore[reportArgumentType]
+    versions_dir = Path(cfg.get_main_option("script_location")) / "versions"  # pyrefly: ignore[bad-argument-type]
     migration_files = sorted(versions_dir.glob("*.py"))
     return migration_files[-1].read_text()
 

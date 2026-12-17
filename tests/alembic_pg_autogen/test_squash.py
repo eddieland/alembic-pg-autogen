@@ -5,7 +5,6 @@ The unit tests need no database.  The integration tests create scratch databases
 instead of skipping them.
 """
 
-# pyright: reportPrivateUsage=false
 from __future__ import annotations
 
 import os

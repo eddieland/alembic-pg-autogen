@@ -1115,7 +1115,7 @@ class TestCanonicalizeIndexesIntegration:
         table always gets ``pg_temp``. Thus the test uses a table in a named schema. Its output has the same form as
         the PostgreSQL 14 output for a temporary table.
         """
-        from alembic_pg_autogen.canonicalize import _INDEX_PROBE_QUERY  # pyright: ignore[reportPrivateUsage]
+        from alembic_pg_autogen.canonicalize import _INDEX_PROBE_QUERY
 
         # Remove the filter for temporary tables and disable the ``pg_temp`` prefix. Then only the qualified prefix
         # can match.
@@ -1147,9 +1147,7 @@ class TestCanonicalizeIndexesIntegration:
 
         self._table(pg_conn, "test_cix_null")
         table = self._metadata_table("test_cix_null", Index("ix_null", "a"))
-        broken = canonicalize_module._INDEX_PROBE_QUERY.replace(  # pyright: ignore[reportPrivateUsage]
-            "'CREATE '", "'NOT HOW POSTGRESQL SPELLS IT '"
-        )
+        broken = canonicalize_module._INDEX_PROBE_QUERY.replace("'CREATE '", "'NOT HOW POSTGRESQL SPELLS IT '")
         monkeypatch.setattr(canonicalize_module, "_INDEX_PROBE_QUERY", broken)
 
         with caplog.at_level(logging.WARNING, logger="alembic_pg_autogen.canonicalize"):
@@ -1162,7 +1160,7 @@ class TestCanonicalizeIndexesIntegration:
 
     def test_probe_query_yields_null_when_no_candidate_matches(self, pg_conn: Connection):
         """An unknown spelling must give NULL. The caller then reports the index as unchanged."""
-        from alembic_pg_autogen.canonicalize import _INDEX_PROBE_QUERY  # pyright: ignore[reportPrivateUsage]
+        from alembic_pg_autogen.canonicalize import _INDEX_PROBE_QUERY
 
         broken = _INDEX_PROBE_QUERY.replace("'CREATE '", "'NOT HOW POSTGRESQL SPELLS IT '")
         pg_conn.execute(text("CREATE SCHEMA test_cix_none"))

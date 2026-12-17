@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-# pyright: reportPrivateUsage=false
 import re
 from unittest.mock import MagicMock
 
@@ -69,7 +68,7 @@ def _autogen_context(*, dialect: PGDialect | None = None, **opts: object) -> Aut
 
 def _render_body(ops: list[object], *, render_as_batch: bool = False) -> str:
     """Render a table's operations the way Alembic renders an upgrade or downgrade body."""
-    table_ops = ModifyTableOps("orders", ops)  # pyright: ignore[reportArgumentType]
+    table_ops = ModifyTableOps("orders", ops)  # pyrefly: ignore[bad-argument-type]
     return _render_cmd_body(UpgradeOps(ops=[table_ops]), _autogen_context(render_as_batch=render_as_batch))
 
 

@@ -15,7 +15,7 @@ import alembic_pg_autogen.compare_server_defaults as _compare_server_defaults_mo
 # Imported for its side effect: the module body registers the ``renderers.dispatch_for`` handlers for every op in
 # ``alembic_pg_autogen.ops``.  Without it Alembic raises "no dispatch function for object" while rendering the
 # migration script.
-import alembic_pg_autogen.render  # noqa: F401  # pyright: ignore[reportUnusedImport]
+import alembic_pg_autogen.render  # noqa: F401
 import alembic_pg_autogen.review_warnings as _review_warnings_mod
 from alembic_pg_autogen.canonicalize import (
     CanonicalState,

@@ -23,9 +23,9 @@ fmt: ## Run autoformatters and autofixers
 # codespell reports problems here. It does not change files in `fmt`, because its dictionary does not
 # know the vocabulary of this project. With --write-changes, it changed `brin` (a PostgreSQL access
 # method) to "bring" in the README. CI runs codespell as a check, and this target does the same.
-lint: fmt ## Format, then check spelling (codespell) and types (basedpyright)
+lint: fmt ## Format, then check spelling (codespell) and types (pyrefly)
 	uv run codespell $(SRC_PATHS) $(DOC_PATHS)
-	uv run basedpyright --stats $(SRC_PATHS)
+	uv run pyrefly check
 
 test: ## Run tests (unit + integration, requires Docker)
 	uv run pytest

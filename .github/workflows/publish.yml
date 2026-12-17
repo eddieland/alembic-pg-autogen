@@ -47,8 +47,8 @@ jobs:
           uv run ruff check src tests
           uv run ruff format --check src tests
 
-      - name: Type check (basedpyright)
-        run: uv run basedpyright --stats src tests
+      - name: Type check (pyrefly)
+        run: uv run pyrefly check
 
       - name: Run tests
         run: uv run pytest

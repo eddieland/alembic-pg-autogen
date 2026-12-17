@@ -14,7 +14,7 @@ having to explicitly ask.
 
 ```bash
 make install     # uv sync --all-extras
-make lint        # Runs rumdl, brash, ruff check --fix, ruff format, codespell, basedpyright --stats
+make lint        # Runs rumdl, brash, ruff check --fix, ruff format, codespell, pyrefly check
 make test        # uv run pytest
 make build       # uv build
 make upgrade     # uv sync --upgrade --all-extras --dev
@@ -39,8 +39,8 @@ uv run pytest -k "test_name"
 - **Ruff**: Line length 120. Lints for errors, style, import ordering, modern Python idioms, bug-prone patterns,
   docstrings (Google convention), and logging format. **Wildcard (`*`) imports are banned**. Always use explicit
   imports. All public modules/functions/classes in `src/` require docstrings; tests are exempt.
-- **BasedPyright**: Type checker. Configured in pyproject.toml with several strict rules relaxed (reportAny,
-  reportUnusedCallResult, etc.).
+- **pyrefly**: Type checker, strict preset, over `src` and `tests` (`[tool.pyrefly]` in `pyproject.toml`). Silence a
+  finding on one line with `# pyrefly: ignore[<code>]`, which names the code.
 - **rumdl**: Markdown linter and formatter, with every default rule at 120 columns (`[tool.rumdl]` in
   `pyproject.toml`). `make fmt` runs `rumdl fmt .`, and CI runs `rumdl check .` over every Markdown file. The
   `PostToolUse` hook in `.claude/settings.json` formats a Markdown file written with the Edit or Write tool. Markdown

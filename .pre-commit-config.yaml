@@ -1,5 +1,5 @@
-# Best-effort local checks before push. Mirrors CI lint steps (minus basedpyright,
-# which is too slow for a pre-commit hook). Run `prek install` to activate.
+# Best-effort local checks before push. Mirrors CI lint steps (minus pyrefly,
+# which checks the whole project rather than the files a commit changes). Run `prek install` to activate.
 # See https://prek.j178.dev
 
 repos:

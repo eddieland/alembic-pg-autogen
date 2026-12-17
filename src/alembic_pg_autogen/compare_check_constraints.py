@@ -121,7 +121,7 @@ def _compare_check_constraint_expressions(
     if not metadata_constraints and not unnamed_constraints:
         return PriorityDispatchResult.CONTINUE
 
-    defer_validation = _validation_mode(autogen_context.opts) == "deferred"  # pyright: ignore[reportAttributeAccessIssue]
+    defer_validation = _validation_mode(autogen_context.opts) == "deferred"
 
     resolved_schema = schema if schema is not None else current_schema(conn)
     current = {
@@ -355,7 +355,7 @@ def _compare_unnamed_check_constraints(
         _discard_drops(modify_table_ops, {info.name for info in leftover}, table_name)
         # A ``NoOp`` makes ``alembic check`` fail, so the kept constraints cannot hide drift in CI.
         modify_table_ops.ops.append(NoOp(_kept_constraints_reason(leftover, [compiled[index] for index in unknown])))
-        leftover = []
+        leftover = []  # pyrefly: ignore[implicit-any-empty-container]
 
     _discard_drops(modify_table_ops, {name for name in paired_names if name_included(name)}, table_name)
     for constraint, info in paired:
@@ -643,7 +643,7 @@ def _created_on_dialect(constraint: CheckConstraint, dialect: Dialect) -> bool:
     if rule is None:
         return False
     # ``Compiled.__init__`` accepts ``None`` and skips compilation; the rule only reads ``compiler.dialect``.
-    compiler = dialect.ddl_compiler(dialect, None)  # pyright: ignore[reportArgumentType]
+    compiler = dialect.ddl_compiler(dialect, None)  # pyrefly: ignore[bad-argument-type]
     return bool(rule(compiler))
 
 

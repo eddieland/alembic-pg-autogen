@@ -1,5 +1,4 @@
 # These tests call private helpers of the comparator and the renderer directly.
-# pyright: reportPrivateUsage=false
 
 from __future__ import annotations
 
@@ -265,7 +264,7 @@ class TestDiffGrants:
 
         ops = diff_grants(current, desired)
 
-        by_privilege = {(op.current or op.desired).privilege: op for op in ops}  # pyright: ignore[reportOptionalMemberAccess]
+        by_privilege = {(op.current or op.desired).privilege: op for op in ops}  # pyrefly: ignore[missing-attribute]
         assert set(by_privilege) == {"DELETE", "INSERT", "UPDATE"}
         assert by_privilege["DELETE"].action is Action.DROP
         assert by_privilege["INSERT"].action is Action.CREATE
@@ -542,7 +541,7 @@ class TestInspectGrants:
 
     def test_unknown_source(self, pg_conn: Connection):
         with pytest.raises(ValueError, match="source must be one of"):
-            inspect_grants(pg_conn, source="live")  # pyright: ignore[reportArgumentType]
+            inspect_grants(pg_conn, source="live")  # pyrefly: ignore[bad-argument-type]
 
     def test_two_grantors_give_one_row(self, scratch: tuple[Connection, str]):
         conn, schema = scratch
@@ -776,7 +775,9 @@ class TestGrantStates:
 
         current, desired, _ = _grant_states(ctx, conn, ddl, [schema])
 
-        assert [(op.action, (op.desired or op.current).name) for op in diff_grants(current, desired)] == [  # pyright: ignore[reportOptionalMemberAccess]
+        ops = diff_grants(current, desired)
+        names = [(op.action, (op.desired or op.current).name) for op in ops]  # pyrefly: ignore[missing-attribute]
+        assert names == [
             (Action.REPLACE, "later"),
             (Action.CREATE, "orders"),
         ]
@@ -791,7 +792,7 @@ class TestGrantStates:
 
         current, desired, _ = _grant_states(ctx, pg_conn, [], ["public"])
 
-        expected = [] if major < 15 else [("public", "CREATE")]
+        expected = [] if major < 15 else [("public", "CREATE")]  # pyrefly: ignore[implicit-any-empty-container]
         assert [(g.grantee, g.privilege) for g in current] == expected
         assert desired == []
 
@@ -874,7 +875,7 @@ def _autogenerate(project: AlembicProject, metadata: MetaData | None = None, /, 
     cfg.attributes["target_metadata"] = metadata
     for key, value in attrs.items():
         cfg.attributes[key] = value
-    versions = Path(cfg.get_main_option("script_location")) / "versions"  # pyright: ignore[reportArgumentType]
+    versions = Path(cfg.get_main_option("script_location")) / "versions"  # pyrefly: ignore[bad-argument-type]
     before = set(versions.glob("*.py"))
     script = revision(cfg, message="test", autogenerate=True)
     assert script is not None

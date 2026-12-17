@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 def _autogenerate(project: AlembicProject, **attrs: object) -> str:
     """Run autogenerate and return the generated migration file content."""
     cfg = project.config
-    versions_dir = Path(cfg.get_main_option("script_location")) / "versions"  # pyright: ignore[reportArgumentType]
+    versions_dir = Path(cfg.get_main_option("script_location")) / "versions"  # pyrefly: ignore[bad-argument-type]
     before = set(versions_dir.glob("*.py"))
     for key, value in attrs.items():
         cfg.attributes[key] = value
@@ -60,7 +60,7 @@ def _reflected_metadata(project: AlembicProject) -> MetaData:
 def _run_migration(project: AlembicProject, **attrs: object) -> str:
     """Autogenerate a migration, run upgrade, and return the migration content."""
     cfg = project.config
-    versions_dir = Path(cfg.get_main_option("script_location")) / "versions"  # pyright: ignore[reportArgumentType]
+    versions_dir = Path(cfg.get_main_option("script_location")) / "versions"  # pyrefly: ignore[bad-argument-type]
     before = set(versions_dir.glob("*.py"))
     cfg.attributes["target_metadata"] = _reflected_metadata(project)
     for key, value in attrs.items():

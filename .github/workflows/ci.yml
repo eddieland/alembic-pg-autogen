@@ -73,8 +73,8 @@ jobs:
         if: matrix.python-version == '3.12'
         run: uv run brash --check src tests
 
-      - name: Type check (basedpyright)
-        run: uv run basedpyright --stats src tests
+      - name: Type check (pyrefly)
+        run: uv run pyrefly check
 
       # The same build as Read the Docs (.readthedocs.yaml). A broken docs/conf.py or a missing page fails it.
       - name: Build docs (Sphinx)
