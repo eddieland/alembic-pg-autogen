@@ -57,8 +57,8 @@ jobs:
       - name: Install all dependencies
         run: uv sync --all-extras
 
-      - name: Check formatting (mdformat)
-        run: uv run mdformat --check README.md CHANGELOG.md CLAUDE.md
+      - name: Check Markdown (rumdl)
+        run: uv run rumdl check .
 
       - name: Check spelling (codespell)
         run: uv run codespell src tests README.md CHANGELOG.md CLAUDE.md

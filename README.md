@@ -701,7 +701,7 @@ a quick start guide, migration instructions for alembic_utils users, and the API
 
 ```bash
 make install     # Install dependencies (uses uv)
-make lint        # Format (mdformat, codespell, ruff) then type-check (basedpyright)
+make lint        # Format (rumdl, codespell, ruff) then type-check (basedpyright)
 make test        # Run full test suite (requires Docker for integration tests)
 make test-unit   # Run unit tests only (no Docker needed)
 ```
