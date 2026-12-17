@@ -4,7 +4,6 @@ Alembic's plugin system only registers comparators, so these hooks cannot be ena
 Pass them to ``context.configure()`` yourself.
 """
 
-# pyright: reportUnusedFunction=false
 from __future__ import annotations
 
 import logging

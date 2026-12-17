@@ -368,7 +368,7 @@ class TestDiffViews:
         desired = CanonicalState(functions=[], triggers=[], views=[v_z, v_a])
         result = diff(current, desired)
         assert len(result.view_ops) == 2
-        names = [op.desired.name for op in result.view_ops if op.desired is not None]  # pyright: ignore[reportOptionalMemberAccess]
+        names = [op.desired.name for op in result.view_ops if op.desired is not None]
         assert names == sorted(names)
 
     def test_mixed_view_ops(self):

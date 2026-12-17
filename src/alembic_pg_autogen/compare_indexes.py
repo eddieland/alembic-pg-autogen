@@ -99,7 +99,7 @@ def _compare_index_definitions(
 
     desired = canonicalize_indexes(conn, schema=resolved_schema, table_name=table_name, indexes=candidates)
 
-    concurrently = bool(autogen_context.opts.get(CONCURRENTLY_OPTION, False))  # pyright: ignore[reportAttributeAccessIssue]
+    concurrently = bool(autogen_context.opts.get(CONCURRENTLY_OPTION, False))
     for name in sorted(candidates):
         canonical = desired.get(name)
         if canonical is None:

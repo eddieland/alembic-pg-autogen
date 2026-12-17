@@ -36,7 +36,7 @@ def _autogenerate(project: AlembicProject, **attrs: object) -> str:
     cfg.attributes["target_metadata"] = metadata
     for key, value in attrs.items():
         cfg.attributes[key] = value
-    versions = Path(cfg.get_main_option("script_location")) / "versions"  # pyright: ignore[reportArgumentType]
+    versions = Path(cfg.get_main_option("script_location")) / "versions"  # pyrefly: ignore[bad-argument-type]
     before = set(versions.glob("*.py"))
     script = revision(cfg, message="test", autogenerate=True)
     assert script is not None

@@ -100,7 +100,7 @@ def _compare_pg_objects(
     schemas: set[str | None],
 ) -> PriorityDispatchResult:
     """Compare current database state against desired functions, triggers, views, and grants."""
-    opts = autogen_context.opts  # pyright: ignore[reportAttributeAccessIssue]
+    opts = autogen_context.opts
     log.debug(
         "_compare_pg_objects called, schemas=%r, declared keys=%r",
         schemas,

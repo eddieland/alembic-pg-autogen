@@ -5,7 +5,6 @@ autogenerate run.  These tests pin the rewriter's contract on hand-built directi
 which it keeps, and how it composes with other hooks.
 """
 
-# pyright: reportPrivateUsage=false
 from __future__ import annotations
 
 import logging

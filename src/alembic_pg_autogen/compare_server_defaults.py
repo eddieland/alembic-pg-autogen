@@ -110,33 +110,33 @@ def _compare_server_default(
 
 def _compares(autogen_context: AutogenContext, conn_col: Column[Any], metadata_col: Column[Any]) -> bool:
     """Return whether this comparator decides the server default of the column, and not Alembic."""
-    if callable(autogen_context.migration_context._user_compare_server_default):  # pyright: ignore[reportPrivateUsage]
+    if callable(autogen_context.migration_context._user_compare_server_default):
         return False
     if any(column.computed is not None or column.identity is not None for column in (conn_col, metadata_col)):
         return False
     if metadata_col.server_default is None:
         # A SERIAL column has a sequence default in the catalog and none in the model.
-        return metadata_col.table._autoincrement_column is not metadata_col  # pyright: ignore[reportPrivateUsage]
+        return metadata_col.table._autoincrement_column is not metadata_col
     return type(metadata_col.server_default) is DefaultClause and not metadata_col.server_default.for_update
 
 
 def _type_changes(autogen_context: AutogenContext, conn_col: Column[Any], metadata_col: Column[Any]) -> bool:
     """Return whether autogenerate changes the type of the column, with the same rules as the type comparators."""
-    if any(column.type._type_affinity is NullType for column in (conn_col, metadata_col)):  # pyright: ignore[reportPrivateUsage]
+    if any(column.type._type_affinity is NullType for column in (conn_col, metadata_col)):
         return False
     context = autogen_context.migration_context
-    user_compare = context._user_compare_type  # pyright: ignore[reportPrivateUsage]
+    user_compare = context._user_compare_type
     if user_compare is False:
         return False
     if callable(user_compare):
         changed = user_compare(context, conn_col, metadata_col, conn_col.type, metadata_col.type)
         if changed is not None:
             return bool(changed)
-    return bool(context.impl.compare_type(conn_col, metadata_col))  # pyright: ignore[reportUnknownMemberType]
+    return bool(context.impl.compare_type(conn_col, metadata_col))
 
 
 def _declared_default(column: Column[Any], dialect: Dialect) -> str | None:
     """Return the SQL text that ``CREATE TABLE`` writes for the server default of *column*, or *None*."""
     # ``get_column_default_string`` reads only the column. A compiler without a statement compiles nothing.
-    compiler = dialect.ddl_compiler(dialect, None)  # pyright: ignore[reportArgumentType]
+    compiler = dialect.ddl_compiler(dialect, None)  # pyrefly: ignore[bad-argument-type]
     return compiler.get_column_default_string(column)

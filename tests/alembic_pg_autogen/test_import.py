@@ -45,7 +45,7 @@ def test_check_constraint_exports_importable():
 
 
 def test_check_constraint_plugin_registered():
-    from alembic.runtime.plugins import _all_plugins  # pyright: ignore[reportPrivateUsage]
+    from alembic.runtime.plugins import _all_plugins
 
     import alembic_pg_autogen
 
@@ -237,7 +237,7 @@ def test_index_exports_importable():
 
 
 def test_index_plugin_registered():
-    from alembic.runtime.plugins import _all_plugins  # pyright: ignore[reportPrivateUsage]
+    from alembic.runtime.plugins import _all_plugins
 
     import alembic_pg_autogen
 

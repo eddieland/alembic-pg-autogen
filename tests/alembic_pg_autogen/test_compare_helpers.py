@@ -6,7 +6,6 @@ order ``_order_ops`` guarantees, the schema resolution ``_resolve_schemas`` perf
 parsers extract.
 """
 
-# pyright: reportPrivateUsage=false
 from __future__ import annotations
 
 import logging
@@ -277,7 +276,7 @@ class TestResolveSchemas:
     def test_named_schema_does_not_query_the_connection(self):
         conn = _FakeConnection()
 
-        _resolve_schemas(conn, ["audit"])  # pyright: ignore[reportArgumentType]
+        _resolve_schemas(conn, ["audit"])  # pyrefly: ignore[bad-argument-type]
 
         assert conn.statements == []
 

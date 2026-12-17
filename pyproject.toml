@@ -50,12 +50,12 @@ docs = [
     "sphinxext-opengraph>=0.9",
 ]
 dev = [
-    "basedpyright>=1.38.0",
     # Codemods that hold the code to its conventions, such as Final on every module constant. `make fmt` applies them,
     # and CI checks them. brash needs Python 3.12 or later. The [tool.brash] table below configures it.
     "brash>=0.3.0 ; python_full_version >= '3.12'",
     "codespell>=2.4.1",
     "psycopg[binary]",
+    "pyrefly>=1.4.1",
     "pytest-cov>=6.0",
     "pytest-sugar>=1.1.1",
     "pytest>=9.0.2",
@@ -147,32 +147,15 @@ convention = "google"
     "D104", # https://docs.astral.sh/ruff/rules/undocumented-public-package/
 ]
 
-[tool.basedpyright]
-# BasedPyright currently seems like the best type checker option, much faster
-# than mypy and with a good extension for VSCode/Cursor.
-# https://marketplace.visualstudio.com/items?itemName=detachhead.basedpyright
-# https://docs.basedpyright.com/latest/configuration/config-files/#sample-pyprojecttoml-file
-include = ["src", "tests"]
-# By default BasedPyright is very strict, so you almost certainly want to disable
-# some of the rules.
-# First, these turn off warnings about (yes) how you ignore warnings:
-reportIgnoreCommentWithoutRule = false
-reportUnnecessaryTypeIgnoreComment = false
-# A few typically noisy warnings are next.
-# How many you enable is up to you. The first few are off by default, but you can
-# comment/uncomment these as desired:
-reportMissingTypeStubs = false
-reportUnusedCallResult = false
-reportAny = false
-reportExplicitAny = false
-reportImplicitStringConcatenation = false
-reportUnreachable = false
-# reportPrivateImportUsage = false
-# reportPrivateLocalImportUsage = false
-# reportMissingImports = false
-# reportUnnecessaryIsInstance = false
-# reportUnknownVariableType = false
-# reportUnknownArgumentType = false
+# Strict preset, the tests included.
+[tool.pyrefly]
+preset = "strict"
+project-includes = ["src", "tests"]
+search-path = ["src", "."]
+
+[tool.pyrefly.errors]
+# `typing.override` is Python 3.12 or later, and alembic-pg-autogen supports 3.10.
+missing-override-decorator = false
 
 # Markdown: every default rule. Tables and code blocks may run past the line length: neither can be wrapped.
 [tool.rumdl]

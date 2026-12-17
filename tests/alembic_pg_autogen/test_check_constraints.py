@@ -1,5 +1,4 @@
 # These tests exercise the comparator's internals directly.
-# pyright: reportPrivateUsage=false
 
 from __future__ import annotations
 
@@ -1154,7 +1153,7 @@ class TestSetup:
         plugin = Plugin("test_alembic_pg_autogen_checkconstraints_priority")
         try:
             setup(plugin)
-            registry = plugin.autogenerate_comparators._registry  # pyright: ignore[reportPrivateUsage]
+            registry = plugin.autogenerate_comparators._registry
             registered = [
                 fn
                 for (target, qualifier, priority), fns in registry.items()
@@ -1924,7 +1923,7 @@ def _autogenerate_and_upgrade(project: AlembicProject, metadata: MetaData, **att
     cfg = project.config
     cfg.attributes["target_metadata"] = metadata
     cfg.attributes.update(attrs)
-    versions = Path(cfg.get_main_option("script_location")) / "versions"  # pyright: ignore[reportArgumentType]
+    versions = Path(cfg.get_main_option("script_location")) / "versions"  # pyrefly: ignore[bad-argument-type]
     before = set(versions.glob("*.py"))
     script = revision(cfg, message="test", autogenerate=True)
     assert script is not None

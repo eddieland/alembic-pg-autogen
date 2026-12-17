@@ -11,7 +11,7 @@ from alembic.command import revision
 from alembic.operations import ops
 from sqlalchemy import BigInteger, Column, FetchedValue, Identity, Integer, MetaData, Table, Text, text
 
-from alembic_pg_autogen.review_warnings import _review_warnings  # pyright: ignore[reportPrivateUsage]
+from alembic_pg_autogen.review_warnings import _review_warnings
 
 if TYPE_CHECKING:
     from .alembic_helpers import AlembicProject
@@ -25,7 +25,7 @@ def _autogenerate(project: AlembicProject, metadata: MetaData, **attrs: object) 
     cfg.attributes["target_metadata"] = metadata
     for key, value in attrs.items():
         cfg.attributes[key] = value
-    versions = Path(cfg.get_main_option("script_location")) / "versions"  # pyright: ignore[reportArgumentType]
+    versions = Path(cfg.get_main_option("script_location")) / "versions"  # pyrefly: ignore[bad-argument-type]
     before = set(versions.glob("*.py"))
     script = revision(cfg, message="test", autogenerate=True)
     assert script is not None

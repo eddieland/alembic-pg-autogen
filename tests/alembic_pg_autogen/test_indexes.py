@@ -1,5 +1,4 @@
 # These tests call the private functions of the comparator directly.
-# pyright: reportPrivateUsage=false
 
 from __future__ import annotations
 
@@ -106,7 +105,7 @@ class TestNamesAlreadyEmitted:
         class _Other:
             pass
 
-        ops = ModifyTableOps("t", [_Other()])  # pyright: ignore[reportArgumentType]
+        ops = ModifyTableOps("t", [_Other()])  # pyrefly: ignore[bad-argument-type]
 
         assert _names_already_emitted(ops) == frozenset()
 
@@ -351,7 +350,7 @@ class TestSetup:
         try:
             setup(plugin)
             dispatched = plugin.autogenerate_comparators.dispatch("table", qualifier="postgresql")
-            registry = plugin.autogenerate_comparators._registry  # pyright: ignore[reportAttributeAccessIssue]
+            registry = plugin.autogenerate_comparators._registry
             keys = [key for key in registry if key[0] == "table"]
         finally:
             plugin.remove()
@@ -566,7 +565,7 @@ class TestIndexMigrationRoundTrip:
         cfg.attributes["target_metadata"] = metadata
         for key, value in attrs.items():
             cfg.attributes[key] = value
-        versions = Path(cfg.get_main_option("script_location")) / "versions"  # pyright: ignore[reportArgumentType]
+        versions = Path(cfg.get_main_option("script_location")) / "versions"  # pyrefly: ignore[bad-argument-type]
         before = set(versions.glob("*.py"))
         assert revision(cfg, message="apply", autogenerate=True) is not None
         upgrade(cfg, "head")
@@ -582,7 +581,7 @@ class TestIndexMigrationRoundTrip:
         cfg.attributes["target_metadata"] = metadata
         for key, value in attrs.items():
             cfg.attributes[key] = value
-        versions = Path(cfg.get_main_option("script_location")) / "versions"  # pyright: ignore[reportArgumentType]
+        versions = Path(cfg.get_main_option("script_location")) / "versions"  # pyrefly: ignore[bad-argument-type]
         before = set(versions.glob("*.py"))
         assert revision(cfg, message="again", autogenerate=True) is not None
         (created,) = set(versions.glob("*.py")) - before
