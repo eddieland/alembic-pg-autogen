@@ -16,6 +16,11 @@ since the last release. A change that can break existing code has a **Breaking:*
   text comparison of Alembic for generated columns. That comparison gave false warnings for expressions that did not
   change ([#89](https://github.com/eddieland/alembic-pg-autogen/issues/89)).
 
+### Removed
+
+- The `docs` extra. The packages that build the documentation are now in the `docs` dependency group, which the
+  published package does not include ([#98](https://github.com/eddieland/alembic-pg-autogen/pull/98)).
+
 ## 0.6.0 (2026-12-16)
 
 ### Fixed
