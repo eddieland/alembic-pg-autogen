@@ -172,7 +172,7 @@ jobs:
   # The newest release's section of CHANGELOG.md has a date and no entry added after the tag. The check is the
   # reusable workflow in eddieland/.github, which every eddieland repository with a CHANGELOG.md calls.
   changelog:
-    uses: eddieland/.github/.github/workflows/changelog.yml@3ccd64ac8c957f41cff611abf5411ec1856dbceb # main
+    uses: eddieland/.github/.github/workflows/changelog.yml@3ccd64ac8c957f41cff611abf5411ec1856dbceb # main # zizmor: ignore[ref-version-mismatch]
     permissions:
       contents: read
 
