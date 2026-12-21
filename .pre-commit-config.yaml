@@ -4,7 +4,7 @@
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v5.0.0
+    rev: v6.0.0
     hooks:
       - id: trailing-whitespace
       - id: end-of-file-fixer
@@ -21,7 +21,7 @@ repos:
         types: [markdown]
 
   - repo: https://github.com/codespell-project/codespell
-    rev: v2.4.1
+    rev: v2.4.3
     hooks:
       - id: codespell
         exclude: ^uv\.lock$
@@ -29,13 +29,13 @@ repos:
 
   # Before ruff, which sorts an import that a codemod adds. brash needs Python 3.12 or later.
   - repo: https://github.com/eddieland/brash
-    rev: v0.3.0
+    rev: v0.4.0
     hooks:
       - id: brash
         files: ^(src|tests)/
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.15.1
+    rev: v0.17.7
     hooks:
       - id: ruff
         args: [--fix]
