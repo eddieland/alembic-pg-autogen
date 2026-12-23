@@ -4,6 +4,14 @@ This file lists the changes in each release of alembic-pg-autogen. The top secti
 since the last release. A change that can break existing code has a **Breaking:** label. The
 [GitHub releases](https://github.com/eddieland/alembic-pg-autogen/releases) list every pull request.
 
+## 0.7.2 (unreleased)
+
+### Fixed
+
+- A server default or a generated column with a `%` compares correctly on psycopg. Before this fix, the comparison
+  doubled each `%`. A column that did not change got an operation that stored `'50%%'` in place of `'50%'`
+  ([#110](https://github.com/eddieland/alembic-pg-autogen/pull/110)).
+
 ## 0.7.1 (2026-12-17)
 
 ### Removed
