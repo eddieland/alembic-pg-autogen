@@ -8,6 +8,9 @@ since the last release. A change that can break existing code has a **Breaking:*
 
 ### Fixed
 
+- A server default or a generated column with a `%` compares correctly on psycopg. Before this fix, the comparison
+  doubled each `%`. A column that did not change got an operation that stored `'50%%'` in place of `'50%'`
+  ([#110](https://github.com/eddieland/alembic-pg-autogen/pull/110)).
 - A string in `pg_functions`, `pg_views`, or `pg_triggers` can hold more than one `CREATE` statement. Before this fix,
   autogenerate read only the first name. It dropped the other declared objects when they existed in the database, and
   it did not create them when they were missing

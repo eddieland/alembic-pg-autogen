@@ -33,7 +33,7 @@ from alembic.util import DispatchPriority, PriorityDispatchResult
 from sqlalchemy.schema import DefaultClause
 from sqlalchemy.types import NullType
 
-from alembic_pg_autogen.canonicalize import canonicalize_server_defaults
+from alembic_pg_autogen.canonicalize import canonicalize_server_defaults, undouble_percents
 from alembic_pg_autogen.inspect import current_schema, inspect_server_defaults
 
 if TYPE_CHECKING:
@@ -139,4 +139,5 @@ def _declared_default(column: Column[Any], dialect: Dialect) -> str | None:
     """Return the SQL text that ``CREATE TABLE`` writes for the server default of *column*, or *None*."""
     # ``get_column_default_string`` reads only the column. A compiler without a statement compiles nothing.
     compiler = dialect.ddl_compiler(dialect, None)  # pyrefly: ignore[bad-argument-type]
-    return compiler.get_column_default_string(column)
+    default = compiler.get_column_default_string(column)
+    return None if default is None else undouble_percents(default, dialect)

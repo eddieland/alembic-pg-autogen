@@ -75,6 +75,19 @@ class TestServerDefaults:
 
         assert "alter_column" not in body
 
+    @pytest.mark.parametrize("default", [text("'50%'"), "50%", text("'a%%b'")])
+    def test_percent_in_unchanged_default(
+        self, alembic_project: AlembicProject, compare_server_default: bool, default: Any
+    ):
+        metadata = _table(Column("s", Text, server_default=default))
+        with alembic_project.connect() as conn:
+            metadata.create_all(conn)
+            conn.commit()
+
+        body = _autogenerate(alembic_project, metadata, compare_server_default=compare_server_default)
+
+        assert "alter_column" not in body
+
     def test_changed_default(self, alembic_project: AlembicProject, compare_server_default: bool):
         alembic_project.execute("CREATE TABLE t (id int PRIMARY KEY, x int DEFAULT 1, s text DEFAULT 'a')")
         metadata = _table(Column("x", Integer, server_default=text("2")), Column("s", Text, server_default="a"))
