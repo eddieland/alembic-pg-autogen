@@ -14,6 +14,9 @@ since the last release. A change that can break existing code has a **Breaking:*
   can show views that lost their options. If an `ALTER VIEW` set an option, add the option to `pg_views`. The migration
   removes an option that the declaration does not have, and a comment names it
   ([#111](https://github.com/eddieland/alembic-pg-autogen/pull/111)).
+- A server default or a generated column with a `%` compares correctly on psycopg. Before this fix, the comparison
+  doubled each `%`. A column that did not change got an operation that stored `'50%%'` in place of `'50%'`
+  ([#110](https://github.com/eddieland/alembic-pg-autogen/pull/110)).
 
 ## 0.7.1 (2026-12-17)
 
