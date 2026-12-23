@@ -340,7 +340,7 @@ def _filter_to_declared(
 
     triggers: Sequence[TriggerInfo] = ()
     if pg_triggers is not IGNORED:
-        trg_ids = _parse_trigger_identities(pg_triggers, conn)
+        trg_ids = _parse_trigger_identities(pg_triggers, conn, canonical.triggers)
         triggers = [t for t in canonical.triggers if (t.schema, t.table_name, t.trigger_name) in trg_ids]
         if pg_triggers and not triggers:
             log.warning("No canonical triggers matched user DDL — check schema qualifiers in pg_triggers")
@@ -385,8 +385,14 @@ def _parse_function_names(ddl_list: Sequence[str], conn: Connection) -> set[tupl
     return names
 
 
-def _parse_trigger_identities(ddl_list: Sequence[str], conn: Connection) -> set[tuple[str, str, str]]:
+def _parse_trigger_identities(
+    ddl_list: Sequence[str], conn: Connection, canonical: Sequence[TriggerInfo] = ()
+) -> set[tuple[str, str, str]]:
     """Extract ``(schema, table_name, trigger_name)`` triples from trigger DDL strings via postgast.
+
+    ``CREATE TRIGGER`` finds a table without a schema through the whole ``search_path``. The trigger of the statement
+    is in *canonical*, so the first schema of the ``search_path`` that has this trigger there is the schema of the
+    table.
 
     Raises:
         ValueError: If any DDL string does not contain a valid ``CREATE TRIGGER`` statement.
@@ -394,13 +400,17 @@ def _parse_trigger_identities(ddl_list: Sequence[str], conn: Connection) -> set[
     import postgast
 
     default_schema = current_schema(conn)
+    search_path: Sequence[str] = conn.execute(text("SELECT current_schemas(false)")).scalar() or ()
+    existing = {(t.schema, t.table_name, t.trigger_name) for t in canonical}
     identities: set[tuple[str, str, str]] = set()
     for ddl in ddl_list:
         identity = postgast.extract_trigger_identity(postgast.parse(ddl))
         if identity is None:
             raise ValueError(f"Cannot parse trigger identity from pg_triggers DDL: {ddl!r}")
-        schema = identity.schema if identity.schema is not None else default_schema
-        identities.add((schema, identity.table, identity.trigger))
+        schemas = search_path if identity.schema is None else (identity.schema,)
+        candidates = [(schema, identity.table, identity.trigger) for schema in schemas]
+        unmatched = (identity.schema or default_schema, identity.table, identity.trigger)
+        identities.add(next((candidate for candidate in candidates if candidate in existing), unmatched))
     return identities
 
 
