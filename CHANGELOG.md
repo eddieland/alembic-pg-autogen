@@ -8,6 +8,9 @@ since the last release. A change that can break existing code has a **Breaking:*
 
 ### Fixed
 
+- Autogenerate logs a warning when a migration replaces a trigger that is disabled, or that has the state
+  `ENABLE REPLICA` or `ENABLE ALWAYS`. The migration drops and creates the trigger, so the new trigger has the default
+  state ([#PRNUM](https://github.com/eddieland/alembic-pg-autogen/pull/PRNUM)).
 - A server default or a generated column with a `%` compares correctly on psycopg. Before this fix, the comparison
   doubled each `%`. A column that did not change got an operation that stored `'50%%'` in place of `'50%'`
   ([#110](https://github.com/eddieland/alembic-pg-autogen/pull/110)).
