@@ -322,7 +322,8 @@ def _privilege_rank(privilege: str) -> tuple[int, str]:
 def _render_execute(ddl: str) -> str:
     """Wrap a DDL string in an ``op.execute(...)`` call with safe quoting.
 
-    ``op.execute()`` passes a string to :func:`~sqlalchemy.text`, so :func:`~alembic_pg_autogen.canonicalize.escape_sql_colons` protects the colons.
+    ``op.execute()`` passes a string to :func:`~sqlalchemy.text`, so
+    :func:`~alembic_pg_autogen.canonicalize.escape_sql_colons` protects the colons.
     """
     return f"op.execute({_quote_ddl(escape_sql_colons(ddl))})"
 
