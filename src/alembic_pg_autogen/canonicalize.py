@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Final, NamedTuple
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.schema import CreateIndex
-from sqlalchemy.sql.compiler import BIND_PARAMS
+from sqlalchemy.sql.compiler import BIND_PARAMS, BIND_PARAMS_ESC
 
 from alembic_pg_autogen.inspect import (
     GrantInfo,
@@ -145,7 +145,7 @@ def canonicalize_details(
             or dropped
         )
         for ddl in trigger_stmts:
-            conn.execute(text(postgast.ensure_or_replace(ddl)))
+            conn.execute(text(escape_bind_colons(postgast.ensure_or_replace(ddl))))
         if dropped:
             after = _object_oids(conn)
             recreated = frozenset(key for key, oid in before.items() if after.get(key, oid) != oid)
@@ -398,7 +398,7 @@ def canonicalize_generation_expressions(
                 try:
                     conn.execute(
                         text(
-                            escape_bind_colons(
+                            escape_sql_colons(
                                 f"ALTER TABLE {table} ADD COLUMN {probe} {types[column]} "
                                 + f"GENERATED ALWAYS AS ({expression}) STORED"
                             )
@@ -1135,7 +1135,7 @@ def _execute_one(
     """
     import postgast
 
-    statement = text(postgast.ensure_or_replace(ddl))
+    statement = text(escape_bind_colons(postgast.ensure_or_replace(ddl)))
     attempt = conn.begin_nested()
     try:
         conn.execute(statement)
@@ -1147,7 +1147,7 @@ def _execute_one(
             before.update(_object_oids(conn))
         recreate = conn.begin_nested()
         try:
-            conn.execute(text(f"{postgast.to_drop(ddl)} CASCADE"))
+            conn.execute(text(escape_bind_colons(f"{postgast.to_drop(ddl)} CASCADE")))
         except DBAPIError:
             recreate.rollback()
             raise exc from None
@@ -1179,7 +1179,7 @@ def _replay(conn: Connection, statements: Sequence[str]) -> None:
         for ddl in pending:
             attempt = conn.begin_nested()
             try:
-                conn.execute(text(postgast.ensure_or_replace(ddl)))
+                conn.execute(text(escape_bind_colons(postgast.ensure_or_replace(ddl))))
             except DBAPIError as exc:
                 attempt.rollback()
                 if _sqlstate(exc) != _UNDEFINED_TABLE:
@@ -1269,9 +1269,32 @@ def escape_bind_colons(sql: str) -> str:
 
     The pattern is the one SQLAlchemy's compiler uses for bind parameters in a ``TextClause``. A cast such as
     ``::numeric`` and a character class such as ``[[:alpha:]]`` do not match it. The compiler turns each ``\:`` back
-    into a plain colon.
+    into a plain colon. A ``\:`` in *sql* thus means a plain colon, as it does for ``text()``. Declarations from
+    alembic_utils contain it.
     """
     return BIND_PARAMS.sub(r"\\\g<0>", sql)
+
+
+def escape_sql_colons(sql: str) -> str:
+    r"""Escape *sql* so that :func:`~sqlalchemy.text` compiles to exactly *sql*, without bind parameters.
+
+    ``text()`` reads ``:b`` in ``'a :b'`` as a bind parameter. It also removes the backslash of ``\:`` in a string such
+    as ``'C\:'``. Most SQL needs no escape. For example, a cast such as ``::numeric`` stays unchanged.
+
+    Use this function for SQL that PostgreSQL or a compiler returned. Use :func:`escape_bind_colons` for a declaration,
+    in which ``\:`` means a plain colon.
+
+    A backslash before each bind parameter is enough when the SQL has no ``\:``. Otherwise the function escapes every
+    colon, so ``\:`` becomes ``\\:`` and compiles to ``\:`` again.
+    """
+
+    def compiles_to_sql(escaped: str) -> bool:
+        return BIND_PARAMS.search(escaped) is None and BIND_PARAMS_ESC.sub(r"\g<1>", escaped) == sql
+
+    if compiles_to_sql(sql):
+        return sql
+    escaped = BIND_PARAMS.sub(r"\\\g<0>", sql)
+    return escaped if compiles_to_sql(escaped) else sql.replace(":", r"\:")
 
 
 def undouble_percents(sql: str, dialect: Dialect) -> str:

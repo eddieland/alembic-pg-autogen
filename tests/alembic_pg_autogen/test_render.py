@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import re
 from unittest.mock import MagicMock
 
@@ -8,10 +9,11 @@ from alembic.autogenerate.api import AutogenContext
 from alembic.autogenerate.render import _render_cmd_body
 from alembic.operations.ops import ModifyTableOps, UpgradeOps
 from alembic.runtime.migration import MigrationContext
-from sqlalchemy import CheckConstraint, Column, MetaData, String, Table
+from sqlalchemy import CheckConstraint, Column, MetaData, String, Table, text
 from sqlalchemy.dialects.postgresql.base import PGDialect
 from sqlalchemy.dialects.postgresql.psycopg import PGDialect_psycopg
 
+from alembic_pg_autogen.canonicalize import escape_sql_colons
 from alembic_pg_autogen.inspect import FunctionInfo, TriggerInfo, ViewInfo
 from alembic_pg_autogen.ops import (
     CreateCheckConstraintNotValidOp,
@@ -544,3 +546,17 @@ class TestRenderNoOp:
 
 def _indent(body: str) -> str:
     return "".join(f"    {line}\n" for line in body.splitlines())
+
+
+class TestEscapeColons:
+    def test_text_compiles_to_the_same_sql(self):
+        dialect = PGDialect(paramstyle="named")
+        generated = ("".join(chars) for size in range(1, 6) for chars in itertools.product("a:\\ ", repeat=size))
+        for sql in generated:
+            compiled = text(escape_sql_colons(sql)).compile(dialect=dialect)
+
+            assert (str(compiled), compiled.params) == (sql, {})
+
+    @pytest.mark.parametrize("sql", ["a::numeric", "[[:alpha:]]", "x[1:2]", "i := 1", "HH24:MI:SS"])
+    def test_other_colons_stay_unchanged(self, sql: str):
+        assert escape_sql_colons(sql) == sql
