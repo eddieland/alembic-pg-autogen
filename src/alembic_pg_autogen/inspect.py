@@ -200,6 +200,10 @@ def inspect_views(conn: Connection, schemas: Sequence[str] | None = None) -> Seq
     Reconstructs the full ``CREATE OR REPLACE VIEW schema.name AS`` DDL by combining ``quote_ident()`` and
     ``pg_get_viewdef(oid, true)`` in the SQL query so that ``ViewInfo.definition`` contains complete DDL.
 
+    ``pg_get_viewdef()`` returns the query only. The view options are in ``pg_class.reloptions``: ``security_barrier``,
+    ``security_invoker``, and ``check_option``. The definition lists them in a ``WITH (...)`` clause, sorted by name.
+    PostgreSQL stores ``WITH LOCAL CHECK OPTION`` as ``check_option=local``.
+
     The query skips each view that an extension owns, for example ``geometry_columns`` from PostGIS.
 
     Args:
@@ -586,6 +590,9 @@ SELECT
     n.nspname AS schema,
     c.relname AS name,
     'CREATE OR REPLACE VIEW ' || quote_ident(n.nspname) || '.' || quote_ident(c.relname)
+        || CASE WHEN c.reloptions IS NULL THEN ''
+                ELSE ' WITH (' || array_to_string(ARRAY(SELECT o FROM unnest(c.reloptions) o ORDER BY o), ', ') || ')'
+           END
         || ' AS' || chr(10) || pg_get_viewdef(c.oid, true) AS definition
 FROM pg_catalog.pg_class c
 JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
