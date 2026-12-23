@@ -11,9 +11,21 @@ since the last release. A change that can break existing code has a **Breaking:*
 - Autogenerate logs a warning when a migration replaces a trigger that is disabled, or that has the state
   `ENABLE REPLICA` or `ENABLE ALWAYS`. The migration drops and creates the trigger, so the new trigger has the default
   state ([#PRNUM](https://github.com/eddieland/alembic-pg-autogen/pull/PRNUM)).
+- A migration keeps the options of a view: `security_invoker`, `security_barrier`, and `WITH CHECK OPTION`. Before this
+  fix, each `CREATE OR REPLACE VIEW` left them out, so the upgrade removed them from the view. A view without
+  `security_invoker` runs with the rights of its owner and can skip row-level security. After this fix, the first run
+  can show views that lost their options. If an `ALTER VIEW` set an option, add the option to `pg_views`. The migration
+  removes an option that the declaration does not have, and a comment names it
+  ([#111](https://github.com/eddieland/alembic-pg-autogen/pull/111)).
 - A server default or a generated column with a `%` compares correctly on psycopg. Before this fix, the comparison
   doubled each `%`. A column that did not change got an operation that stored `'50%%'` in place of `'50%'`
   ([#110](https://github.com/eddieland/alembic-pg-autogen/pull/110)).
+- A string in `pg_functions`, `pg_views`, or `pg_triggers` can hold more than one `CREATE` statement. Before this fix,
+  autogenerate read only the first name. It dropped the other declared objects when they existed in the database, and
+  it did not create them when they were missing
+  ([#112](https://github.com/eddieland/alembic-pg-autogen/pull/112)).
+- `pg_functions` accepts `CREATE PROCEDURE`. Before this fix, autogenerate stopped with
+  `Cannot parse function identity` ([#112](https://github.com/eddieland/alembic-pg-autogen/pull/112)).
 
 ## 0.7.1 (2026-12-17)
 

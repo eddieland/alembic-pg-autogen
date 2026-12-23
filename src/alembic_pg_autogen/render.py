@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 from alembic.autogenerate.render import render_op, renderers
@@ -34,6 +35,7 @@ from alembic_pg_autogen.ops import (
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from collections.abc import Set as AbstractSet
     from typing import Final
 
     from alembic.autogenerate.api import AutogenContext
@@ -108,8 +110,16 @@ def _render_create_view(_autogen_context: AutogenContext, op: CreateViewOp) -> s
 
 @renderers.dispatch_for(ReplaceViewOp)
 def _render_replace_view(_autogen_context: AutogenContext, op: ReplaceViewOp) -> str:
-    """Render a CREATE OR REPLACE VIEW (replace) via op.execute()."""
-    return _render_execute(op.desired.definition)
+    """Render a CREATE OR REPLACE VIEW (replace) via op.execute().
+
+    The statement removes each option that the new definition does not have. A comment above the statement names these
+    options, because the view can have an option that only an ``ALTER VIEW`` set.
+    """
+    replace = _render_execute(op.desired.definition)
+    removed = _view_options(op.current.definition) - _view_options(op.desired.definition)
+    if removed:
+        return f"{_REMOVED_VIEW_OPTIONS_COMMENT.format(', '.join(sorted(removed)))}\n{replace}"
+    return replace
 
 
 @renderers.dispatch_for(DropViewOp)
@@ -288,10 +298,23 @@ def _grant_parts(grants: Sequence[GrantInfo], *, all_privileges: bool) -> tuple[
     return privileges, target, grantee
 
 
+def _view_options(definition: str) -> AbstractSet[str]:
+    """Return the names of the options in a view definition that :func:`inspect_views` built."""
+    match = _VIEW_OPTIONS_PATTERN.match(definition)
+    return {option.partition("=")[0] for option in match[1].split(", ")} if match else set()
+
+
+_VIEW_OPTIONS_PATTERN: Final = re.compile(
+    r"""CREATE OR REPLACE VIEW (?:"(?:[^"]|"")+"|[^".]+)\.(?:"(?:[^"]|"")+"|[^" ]+) WITH \(([^)]*)\) AS\n"""
+)
 _RECREATE_VIEW_COMMENT: Final = (
     "# CREATE OR REPLACE VIEW cannot make this change, so the migration drops the view and creates it again.\n"
     "# The drop also removes the comment on the view and any grant that the migration does not declare again.\n"
     "# The new view gets the role that runs the migration as its owner."
+)
+_REMOVED_VIEW_OPTIONS_COMMENT: Final = (
+    "# The new definition does not have these options of the current view: {}.\n"
+    "# CREATE OR REPLACE VIEW removes them. An option stays only when the declared view has it."
 )
 _RECREATE_FUNCTION_COMMENT: Final = (
     "# CREATE OR REPLACE FUNCTION cannot make this change, so the migration drops the function and creates it again.\n"
