@@ -9,7 +9,8 @@ since the last release. A change that can break existing code has a **Breaking:*
 ### Fixed
 
 - A trigger on a partitioned table gives no `DROP TRIGGER` for its partitions. Before this fix, each autogenerate on
-  PostgreSQL 15 and later added these statements, and the upgrade failed
+  PostgreSQL 15 and later added these statements, and the upgrade failed. `inspect_triggers()` no longer returns the
+  copies of a trigger that PostgreSQL makes for the partitions
   ([#114](https://github.com/eddieland/alembic-pg-autogen/pull/114)).
 
 ## 0.7.1 (2026-12-17)
