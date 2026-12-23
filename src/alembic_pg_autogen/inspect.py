@@ -174,6 +174,10 @@ def inspect_triggers(conn: Connection, schemas: Sequence[str] | None = None) -> 
     Queries ``pg_trigger`` joined with ``pg_class`` and ``pg_namespace`` to retrieve all user-defined (non-internal)
     triggers.  Uses ``pg_get_triggerdef()`` for canonical DDL.
 
+    The query skips each trigger that PostgreSQL copied to a partition from the trigger of the partitioned table.
+    PostgreSQL creates and drops these copies with the trigger of the partitioned table, and it rejects ``DROP
+    TRIGGER`` on a copy.
+
     Args:
         conn: An open SQLAlchemy connection.
         schemas: Optional list of schema names to inspect.  When *None*, all schemas except ``pg_catalog`` and
@@ -740,6 +744,7 @@ FROM pg_catalog.pg_trigger t
 JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
 JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
 WHERE NOT t.tgisinternal
+  AND t.tgparentid = 0
   AND ({schema_filter})
   AND NOT EXISTS (
       SELECT 1 FROM pg_catalog.pg_depend d

@@ -29,6 +29,10 @@ since the last release. A change that can break existing code has a **Breaking:*
   autogenerate read only the first name. It dropped the other declared objects when they existed in the database, and
   it did not create them when they were missing
   ([#112](https://github.com/eddieland/alembic-pg-autogen/pull/112)).
+- A trigger on a partitioned table gives no `DROP TRIGGER` for its partitions. Before this fix, each autogenerate on
+  PostgreSQL 15 and later added these statements, and the upgrade failed. `inspect_triggers()` no longer returns the
+  copies of a trigger that PostgreSQL makes for the partitions
+  ([#114](https://github.com/eddieland/alembic-pg-autogen/pull/114)).
 - `pg_functions` accepts `CREATE PROCEDURE`. Before this fix, autogenerate stopped with
   `Cannot parse function identity` ([#112](https://github.com/eddieland/alembic-pg-autogen/pull/112)).
 

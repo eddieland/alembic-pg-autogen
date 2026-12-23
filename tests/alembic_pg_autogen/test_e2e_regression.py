@@ -780,3 +780,33 @@ class TestMultipleTriggersOnSameTable:
             assert len(trgs) == 2
             trg_names = {t.trigger_name for t in trgs}
             assert trg_names == {"trg_a", "trg_b"}
+
+
+@pytest.mark.integration
+class TestTriggerOnPartitionedTable:
+    """PostgreSQL copies the trigger to each partition, and the copies are not separate objects."""
+
+    @pytest.mark.parametrize("declare_function", [True, False], ids=["function-declared", "function-unmanaged"])
+    def test_partition_copies_give_no_operation(self, alembic_project: AlembicProject, declare_function: bool) -> None:
+        schema = alembic_project.schema
+        fn_ddl = f"CREATE FUNCTION {schema}.audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$"
+        trg_ddl = f"CREATE TRIGGER trg AFTER INSERT ON {schema}.events FOR EACH ROW EXECUTE FUNCTION {schema}.audit()"
+        own_ddl = trg_ddl.replace("trg", "own").replace("events", "events_1")
+        alembic_project.execute(f"CREATE TABLE {schema}.events (id int) PARTITION BY RANGE (id)")
+        alembic_project.execute(
+            f"CREATE TABLE {schema}.events_1 PARTITION OF {schema}.events FOR VALUES FROM (0) TO (10)"
+        )
+        alembic_project.execute(fn_ddl)
+        attrs: dict[str, object] = {"pg_triggers": [trg_ddl, own_ddl]}
+        if declare_function:
+            attrs["pg_functions"] = [fn_ddl]
+
+        body = _upgrade_body(_run_migration(alembic_project, **attrs))
+        assert _count(body, r"CREATE TRIGGER") == 2
+
+        content = _run_migration(alembic_project, **attrs)
+        assert "op.execute" not in content
+
+        with alembic_project.connect() as conn:
+            triggers = {(t.table_name, t.trigger_name) for t in inspect_triggers(conn, [schema])}
+        assert triggers == {("events", "trg"), ("events_1", "own")}
