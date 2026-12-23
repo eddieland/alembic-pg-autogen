@@ -63,7 +63,7 @@ CASES: Final = [
         "pg_functions",
         "",
         FUNCTIONS,
-        "SELECT proname FROM pg_proc WHERE pronamespace = current_schema()::regnamespace AND proname != 'notify_change' ORDER BY 1",
+        "SELECT proname FROM pg_proc WHERE pronamespace = current_schema()::regnamespace ORDER BY 1",
         id="functions",
     ),
     pytest.param(
