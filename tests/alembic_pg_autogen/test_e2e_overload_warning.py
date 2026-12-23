@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Final, TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 import pytest
 from alembic.command import revision
@@ -11,6 +11,7 @@ from sqlalchemy import MetaData
 
 if TYPE_CHECKING:
     from collections.abc import Collection
+
     from .alembic_helpers import AlembicProject
 
 FN: Final = "CREATE FUNCTION {name}({args}) RETURNS int LANGUAGE sql AS $$ SELECT 1 $$"
