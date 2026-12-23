@@ -189,7 +189,8 @@ comment above the `DROP` in the migration states the reason. The `DROP` has no `
 migration does not change makes the upgrade fail, and the error names that object. The drop also removes the comment and
 the grants on the object. The new object gets the role that runs the migration as its owner. When you manage grants with
 `pg_grants`, the migration grants the declared privileges again after the create. The migration also drops and creates
-each trigger on a recreated view.
+each trigger on a recreated view. This includes a trigger that `pg_triggers` does not manage. The upgrade fails when such
+a trigger names a removed column, or when the same migration drops its function. Drop or change this trigger first.
 
 ### Views that select from other views
 

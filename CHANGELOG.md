@@ -9,7 +9,8 @@ since the last release. A change that can break existing code has a **Breaking:*
 ### Fixed
 
 - A migration that drops and creates a view keeps the triggers of the view that `pg_triggers` does not manage. Before
-  this fix, `DROP VIEW` removed these triggers, and the migration did not create them again
+  this fix, `DROP VIEW` removed these triggers, and the migration did not create them again. The upgrade now fails when
+  such a trigger names a removed column, or when the same migration drops its function
   ([#113](https://github.com/eddieland/alembic-pg-autogen/pull/113)).
 
 ## 0.7.1 (2026-12-17)
