@@ -38,6 +38,9 @@ since the last release. A change that can break existing code has a **Breaking:*
   ([#114](https://github.com/eddieland/alembic-pg-autogen/pull/114)).
 - `pg_functions` accepts `CREATE PROCEDURE`. Before this fix, autogenerate stopped with
   `Cannot parse function identity` ([#112](https://github.com/eddieland/alembic-pg-autogen/pull/112)).
+- Autogenerate finds the table of a declared trigger through the whole `search_path` when the table has no schema.
+  Before this fix, it used only the first schema. When the table was in a later schema, the migration dropped the
+  declared trigger ([#116](https://github.com/eddieland/alembic-pg-autogen/pull/116)).
 
 ## 0.7.1 (2026-12-17)
 
