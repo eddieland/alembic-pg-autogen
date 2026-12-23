@@ -367,21 +367,26 @@ def _filter_to_declared(
 
 
 def _parse_function_names(ddl_list: Sequence[str], conn: Connection) -> set[tuple[str, str]]:
-    """Extract ``(schema, name)`` pairs from function DDL strings via postgast.
+    """Extract ``(schema, name)`` pairs from function and procedure DDL strings via postgast.
+
+    One string can hold more than one statement. PostgreSQL runs all of them, so the result holds the name of each
+    one. A missing name would make the comparator drop a declared function.
 
     Raises:
-        ValueError: If any DDL string does not contain a valid ``CREATE FUNCTION`` statement.
+        ValueError: If any DDL string does not contain a ``CREATE FUNCTION`` or ``CREATE PROCEDURE`` statement.
     """
     import postgast
+    from postgast.pg_query_pb2 import CreateFunctionStmt
 
     default_schema = current_schema(conn)
     names: set[tuple[str, str]] = set()
     for ddl in ddl_list:
-        identity = postgast.extract_function_identity(postgast.parse(ddl))
-        if identity is None:
+        nodes = list(postgast.find_nodes(postgast.parse(ddl), CreateFunctionStmt))
+        if not nodes:
             raise ValueError(f"Cannot parse function identity from pg_functions DDL: {ddl!r}")
-        schema = identity.schema if identity.schema is not None else default_schema
-        names.add((schema, identity.name))
+        for node in nodes:
+            *qualifier, name = [part.string.sval for part in node.funcname]
+            names.add((qualifier[-1] if qualifier else default_schema, name))
     return names
 
 
@@ -389,6 +394,8 @@ def _parse_trigger_identities(
     ddl_list: Sequence[str], conn: Connection, canonical: Sequence[TriggerInfo] = ()
 ) -> set[tuple[str, str, str]]:
     """Extract ``(schema, table_name, trigger_name)`` triples from trigger DDL strings via postgast.
+
+    The result holds the identity of each statement in a string, as in :func:`_parse_function_names`.
 
     ``CREATE TRIGGER`` finds a table without a schema through the whole ``search_path``. The trigger of the statement
     is in *canonical*, so the first schema of the ``search_path`` that has this trigger there is the schema of the
@@ -398,24 +405,29 @@ def _parse_trigger_identities(
         ValueError: If any DDL string does not contain a valid ``CREATE TRIGGER`` statement.
     """
     import postgast
+    from postgast.pg_query_pb2 import CreateTrigStmt
 
     default_schema = current_schema(conn)
     search_path: Sequence[str] = conn.execute(text("SELECT current_schemas(false)")).scalar() or ()
     existing = {(t.schema, t.table_name, t.trigger_name) for t in canonical}
     identities: set[tuple[str, str, str]] = set()
     for ddl in ddl_list:
-        identity = postgast.extract_trigger_identity(postgast.parse(ddl))
-        if identity is None:
+        nodes = list(postgast.find_nodes(postgast.parse(ddl), CreateTrigStmt))
+        if not nodes:
             raise ValueError(f"Cannot parse trigger identity from pg_triggers DDL: {ddl!r}")
-        schemas = search_path if identity.schema is None else (identity.schema,)
-        candidates = [(schema, identity.table, identity.trigger) for schema in schemas]
-        unmatched = (identity.schema or default_schema, identity.table, identity.trigger)
-        identities.add(next((candidate for candidate in candidates if candidate in existing), unmatched))
+        for node in nodes:
+            # ``schemaname`` is the empty string, not None, when the DDL leaves the table unqualified.
+            schema, table = node.relation.schemaname, node.relation.relname
+            candidates = [(candidate, table, node.trigname) for candidate in ((schema,) if schema else search_path)]
+            unmatched = (schema or default_schema, table, node.trigname)
+            identities.add(next((candidate for candidate in candidates if candidate in existing), unmatched))
     return identities
 
 
 def _parse_view_names(ddl_list: Sequence[str], conn: Connection) -> set[tuple[str, str]]:
     """Extract ``(schema, name)`` pairs from view DDL strings via postgast.
+
+    The result holds the name of each view in a string, as in :func:`_parse_function_names`.
 
     Raises:
         ValueError: If any DDL string does not contain a valid ``CREATE VIEW`` statement.
@@ -426,11 +438,11 @@ def _parse_view_names(ddl_list: Sequence[str], conn: Connection) -> set[tuple[st
     default_schema = current_schema(conn)
     names: set[tuple[str, str]] = set()
     for ddl in ddl_list:
-        view = next((node.view for node in postgast.find_nodes(postgast.parse(ddl), ViewStmt)), None)
-        if view is None:
+        views = [node.view for node in postgast.find_nodes(postgast.parse(ddl), ViewStmt)]
+        if not views:
             raise ValueError(f"Cannot parse view identity from pg_views DDL: {ddl!r}")
         # ``schemaname`` is the empty string, not None, when the DDL leaves the view unqualified.
-        names.add((view.schemaname or default_schema, view.relname))
+        names.update((view.schemaname or default_schema, view.relname) for view in views)
     return names
 
 
