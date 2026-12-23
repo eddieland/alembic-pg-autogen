@@ -12,6 +12,15 @@ since the last release. A change that can break existing code has a **Breaking:*
   this fix, `DROP VIEW` removed these triggers, and the migration did not create them again. The upgrade now fails when
   such a trigger names a removed column, or when the same migration drops its function
   ([#113](https://github.com/eddieland/alembic-pg-autogen/pull/113)).
+- A migration keeps the options of a view: `security_invoker`, `security_barrier`, and `WITH CHECK OPTION`. Before this
+  fix, each `CREATE OR REPLACE VIEW` left them out, so the upgrade removed them from the view. A view without
+  `security_invoker` runs with the rights of its owner and can skip row-level security. After this fix, the first run
+  can show views that lost their options. If an `ALTER VIEW` set an option, add the option to `pg_views`. The migration
+  removes an option that the declaration does not have, and a comment names it
+  ([#111](https://github.com/eddieland/alembic-pg-autogen/pull/111)).
+- A server default or a generated column with a `%` compares correctly on psycopg. Before this fix, the comparison
+  doubled each `%`. A column that did not change got an operation that stored `'50%%'` in place of `'50%'`
+  ([#110](https://github.com/eddieland/alembic-pg-autogen/pull/110)).
 
 ## 0.7.1 (2026-12-17)
 
