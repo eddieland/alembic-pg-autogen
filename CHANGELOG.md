@@ -4,6 +4,17 @@ This file lists the changes in each release of alembic-pg-autogen. The top secti
 since the last release. A change that can break existing code has a **Breaking:** label. The
 [GitHub releases](https://github.com/eddieland/alembic-pg-autogen/releases) list every pull request.
 
+## 0.7.2 (unreleased)
+
+### Fixed
+
+- A string in `pg_functions`, `pg_views`, or `pg_triggers` can hold more than one `CREATE` statement. Before this fix,
+  autogenerate read only the first name. It dropped the other declared objects when they existed in the database, and
+  it did not create them when they were missing
+  ([#112](https://github.com/eddieland/alembic-pg-autogen/pull/112)).
+- `pg_functions` accepts `CREATE PROCEDURE`. Before this fix, autogenerate stopped with
+  `Cannot parse function identity` ([#112](https://github.com/eddieland/alembic-pg-autogen/pull/112)).
+
 ## 0.7.1 (2026-12-17)
 
 ### Removed
