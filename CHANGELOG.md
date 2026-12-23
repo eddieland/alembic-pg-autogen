@@ -14,6 +14,10 @@ since the last release. A change that can break existing code has a **Breaking:*
   can show views that lost their options. If an `ALTER VIEW` set an option, add the option to `pg_views`. The migration
   removes an option that the declaration does not have, and a comment names it
   ([#111](https://github.com/eddieland/alembic-pg-autogen/pull/111)).
+- A function, view, or trigger can contain `:name` in a string, such as `'{"a":true}'`. Before this fix, autogenerate
+  or the upgrade stopped with an error. In a declaration, `\:` still means a plain colon, and `\\:` means a backslash
+  and a colon. A downgrade keeps each `\:` of the old definition
+  ([#119](https://github.com/eddieland/alembic-pg-autogen/pull/119)).
 - Autogenerate logs a warning when the database has an overload of a declared function that `pg_functions` does not
   declare. A new parameter type creates a second function, and the migration keeps the old one. The README said that the
   migration drops it ([#118](https://github.com/eddieland/alembic-pg-autogen/pull/118)).
