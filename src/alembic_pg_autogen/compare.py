@@ -507,7 +507,52 @@ def _compare_grants(
     grant_ops = [*diff_grants(states.current, states.desired), *diff_grants(removed, [])]
     if not grant_ops:
         return [], []
+    revoked = [op.current for op in grant_ops if op.action is Action.DROP and op.current is not None]
+    _warn_column_privileges(conn, [g for g in revoked if (g.schema, g.name) not in dropped | recreated])
     return _grant_migration_ops(grant_ops, all_grant_privileges(conn), dropped | recreated, states.declared_all)
+
+
+def _warn_column_privileges(conn: Connection, revoked: Sequence[GrantInfo]) -> None:
+    """Log a warning for each column privilege that a ``REVOKE`` on the table also removes.
+
+    PostgreSQL removes the privilege from each column of the table when it removes the privilege from the table.
+    ``pg_grants`` does not support column privileges, so the migration cannot keep them.
+    """
+    keys = {(g.schema, g.name, g.grantee, g.privilege) for g in revoked if g.object_type == "TABLE"}
+    if not keys:
+        return
+    params = {"schemas": sorted({key[0] for key in keys}), "names": sorted({key[1] for key in keys})}
+    for row in conn.execute(text(_COLUMN_PRIVILEGES_QUERY), params):
+        if (row.schema, row.name, row.grantee, row.privilege) in keys:
+            log.warning(
+                "The migration revokes %s on %s.%s from %s. PostgreSQL then also removes this privilege on the "
+                "columns %s, and downgrade() does not restore it. Grant it again after the REVOKE to keep it.",
+                row.privilege,
+                row.schema,
+                row.name,
+                row.grantee,
+                ", ".join(row.columns),
+            )
+
+
+_COLUMN_PRIVILEGES_QUERY: Final = """\
+SELECT
+    n.nspname AS schema,
+    c.relname AS name,
+    COALESCE(r.rolname, 'public') AS grantee,
+    acl.privilege_type AS privilege,
+    array_agg(DISTINCT a.attname::text) AS columns
+FROM pg_catalog.pg_attribute a
+JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) AS acl
+LEFT JOIN pg_catalog.pg_roles r ON r.oid = acl.grantee
+WHERE n.nspname = ANY(:schemas)
+  AND c.relname = ANY(:names)
+  AND NOT a.attisdropped
+GROUP BY 1, 2, 3, 4
+ORDER BY 1, 2, 3, 4
+"""
 
 
 class _GrantStates(NamedTuple):
