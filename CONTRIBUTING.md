@@ -34,7 +34,7 @@ Contributions are welcome. Fork the repository and open a pull request.
 
 - **Line length**: 120 characters.
 - **Ruff** handles formatting, import sorting, and linting. `make lint` applies each fix in place.
-- **BasedPyright** checks types.
+- **pyrefly** checks types.
 - Wildcard imports are banned. Always write explicit imports.
 - Public modules, functions, and classes in `src/` require docstrings in the Google convention.
 - Prefer `typing.NamedTuple` over `dataclass` for data containers.
