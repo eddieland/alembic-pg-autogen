@@ -202,7 +202,8 @@ def inspect_views(conn: Connection, schemas: Sequence[str] | None = None) -> Seq
 
     ``pg_get_viewdef()`` returns the query only. The view options are in ``pg_class.reloptions``: ``security_barrier``,
     ``security_invoker``, and ``check_option``. The definition lists them in a ``WITH (...)`` clause, sorted by name.
-    PostgreSQL stores ``WITH LOCAL CHECK OPTION`` as ``check_option=local``.
+    PostgreSQL stores ``WITH LOCAL CHECK OPTION`` as ``check_option=local``. It keeps the letter case of a quoted value
+    such as ``'True'``. The definition has the value in lower case, because PostgreSQL ignores the letter case.
 
     The query skips each view that an extension owns, for example ``geometry_columns`` from PostGIS.
 
@@ -591,7 +592,7 @@ SELECT
     c.relname AS name,
     'CREATE OR REPLACE VIEW ' || quote_ident(n.nspname) || '.' || quote_ident(c.relname)
         || CASE WHEN c.reloptions IS NULL THEN ''
-                ELSE ' WITH (' || array_to_string(ARRAY(SELECT o FROM unnest(c.reloptions) o ORDER BY o), ', ') || ')'
+                ELSE ' WITH (' || array_to_string(ARRAY(SELECT lower(o) FROM unnest(c.reloptions) o ORDER BY 1), ', ') || ')'
            END
         || ' AS' || chr(10) || pg_get_viewdef(c.oid, true) AS definition
 FROM pg_catalog.pg_class c

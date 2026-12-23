@@ -11,7 +11,9 @@ since the last release. A change that can break existing code has a **Breaking:*
 - A migration keeps the options of a view: `security_invoker`, `security_barrier`, and `WITH CHECK OPTION`. Before this
   fix, each `CREATE OR REPLACE VIEW` left them out, so the upgrade removed them from the view. A view without
   `security_invoker` runs with the rights of its owner and can skip row-level security. After this fix, the first run
-  can show views that lost their options ([#111](https://github.com/eddieland/alembic-pg-autogen/pull/111)).
+  can show views that lost their options. If an `ALTER VIEW` set an option, add the option to `pg_views`. The migration
+  removes an option that the declaration does not have, and a comment names it
+  ([#111](https://github.com/eddieland/alembic-pg-autogen/pull/111)).
 
 ## 0.7.1 (2026-12-17)
 

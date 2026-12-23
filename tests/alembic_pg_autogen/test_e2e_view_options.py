@@ -63,6 +63,7 @@ class TestViewOptions:
                 "",
                 ["security_barrier=false", "security_invoker=on"],
             ),
+            ("WITH (security_barrier = 'True')", "", ["security_barrier=true"]),
             ("", "WITH CHECK OPTION", ["check_option=cascaded"]),
             ("WITH (security_barrier)", "WITH LOCAL CHECK OPTION", ["check_option=local", "security_barrier=true"]),
         ],
@@ -83,6 +84,16 @@ class TestViewOptions:
 
         downgrade(alembic_project.config, "-2")
         assert _options(alembic_project) == stored
+
+    def test_removed_option_has_a_comment(self, alembic_project: AlembicProject):
+        alembic_project.execute("CREATE TABLE t (id int PRIMARY KEY)")
+        alembic_project.execute('CREATE VIEW "V (x)" WITH (security_barrier) AS SELECT id FROM t')
+
+        content = _autogenerate(alembic_project, 'CREATE VIEW "V (x)" AS SELECT id FROM t')
+
+        assert "options of the current view: security_barrier." in content
+        upgrade(alembic_project.config, "head")
+        assert "op.execute" not in _autogenerate(alembic_project, 'CREATE VIEW "V (x)" AS SELECT id FROM t')
 
     def test_changed_option_is_detected(self, alembic_project: AlembicProject):
         alembic_project.execute("CREATE TABLE t (id int PRIMARY KEY)")
