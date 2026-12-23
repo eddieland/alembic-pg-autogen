@@ -181,8 +181,10 @@ statement, so the migration drops the object and creates it again:
 | View     | New query, new columns at the end           | A column is removed, renamed, reordered, or retyped |
 | Function | New body, new attributes such as volatility | New return type or new `OUT` parameter type         |
 
-A new input parameter name or type gives a new function identity. The migration drops the old function and creates the
-new one.
+A new input parameter name drops the function and creates it again. A new, removed, or retyped input parameter gives a
+second function with the same name, because PostgreSQL identifies a function by its parameter types. The migration creates
+the new function and keeps the old one. Autogenerate logs a warning that names the old function. Add a `DROP FUNCTION` to
+the migration when nothing uses it.
 
 PostgreSQL decides which form applies. Autogenerate runs your statement in a savepoint and handles the error code. A
 comment above the `DROP` in the migration states the reason. The `DROP` has no `CASCADE`. A dependent object that the

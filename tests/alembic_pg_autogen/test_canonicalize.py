@@ -296,7 +296,7 @@ class TestCanonicalizeUnit:
         canonicalize(_as_conn(conn), function_ddl=[FN_DDL])
 
         ddl_index = next(i for i, s in enumerate(conn.statements) if _ddl_kind(s) == "function")
-        catalog_index = next(i for i, s in enumerate(conn.statements) if "pg_catalog.pg_proc" in s)
+        catalog_index = next(i for i, s in enumerate(conn.statements) if "pg_get_functiondef" in s)
         assert ddl_index < catalog_index
 
     def test_savepoint_is_rolled_back(self):

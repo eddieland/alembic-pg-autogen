@@ -25,6 +25,9 @@ since the last release. A change that can break existing code has a **Breaking:*
   or the upgrade stopped with an error. In a declaration, `\:` still means a plain colon, and `\\:` means a backslash
   and a colon. A downgrade keeps each `\:` of the old definition
   ([#119](https://github.com/eddieland/alembic-pg-autogen/pull/119)).
+- Autogenerate logs a warning when the database has an overload of a declared function that `pg_functions` does not
+  declare. A new parameter type creates a second function, and the migration keeps the old one. The README said that the
+  migration drops it ([#118](https://github.com/eddieland/alembic-pg-autogen/pull/118)).
 - A server default or a generated column with a `%` compares correctly on psycopg. Before this fix, the comparison
   doubled each `%`. A column that did not change got an operation that stored `'50%%'` in place of `'50%'`
   ([#110](https://github.com/eddieland/alembic-pg-autogen/pull/110)).

@@ -139,7 +139,10 @@ def canonicalize_details(
     savepoint = conn.begin_nested()
     try:
         before: dict[tuple[str, ...], int] = {}
+        function_versions = _function_versions(conn) if function_stmts else {}
         dropped = _execute_replacing(conn, function_stmts, _CANNOT_REPLACE_FUNCTION, before)
+        if function_versions:
+            _warn_undeclared_overloads(function_versions, _function_versions(conn))
         dropped = (
             _execute_replacing(conn, view_stmts, _CANNOT_REPLACE_VIEW, before, retry_sqlstate=_UNDEFINED_TABLE)
             or dropped
@@ -1190,6 +1193,55 @@ def _replay(conn: Connection, statements: Sequence[str]) -> None:
         if len(failed) == len(pending):
             raise failed[0][1]
         pending = [ddl for ddl, _ in failed]
+
+
+def _function_versions(conn: Connection) -> Mapping[tuple[str, str, str], tuple[int, str]]:
+    """Map ``(schema, name, arguments)`` of each function to its OID and row version.
+
+    ``CREATE OR REPLACE FUNCTION`` writes a new row version, even when the definition does not change. Two snapshots
+    thus show which functions the statements between them declare.
+    """
+    return {(r.schema, r.name, r.arguments): (r.oid, r.version) for r in conn.execute(text(_FUNCTION_VERSIONS_QUERY))}
+
+
+def _warn_undeclared_overloads(
+    before: Mapping[tuple[str, str, str], tuple[int, str]], after: Mapping[tuple[str, str, str], tuple[int, str]]
+) -> None:
+    """Log a warning for each function that shares its name with a declared function but that no statement declares.
+
+    The comparator keeps such a function. It can be an overload that something else manages. It can also be the old form
+    of a function whose parameter types changed.
+    """
+    declared = {key[:2] for key, version in after.items() if before.get(key) != version}
+    for key in sorted(key for key, version in after.items() if before.get(key) == version and key[:2] in declared):
+        schema, name, arguments = key
+        log.warning(
+            "The database has the function %s.%s(%s), and pg_functions declares only other overloads of this name. The "
+            "migration keeps the function. If a declared function replaces it, add a DROP to the migration.",
+            schema,
+            name,
+            arguments,
+        )
+
+
+_FUNCTION_VERSIONS_QUERY: Final = """\
+SELECT
+    n.nspname AS schema,
+    p.proname AS name,
+    pg_catalog.pg_get_function_identity_arguments(p.oid) AS arguments,
+    p.oid AS oid,
+    p.ctid::text AS version
+FROM pg_catalog.pg_proc p
+JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+  AND p.prokind IN ('f', 'p')
+  AND NOT EXISTS (
+      SELECT 1 FROM pg_catalog.pg_depend d
+      WHERE d.classid = 'pg_catalog.pg_proc'::regclass
+        AND d.objid = p.oid
+        AND d.deptype = 'e'
+  )
+"""
 
 
 def _object_oids(conn: Connection) -> Mapping[tuple[str, ...], int]:
