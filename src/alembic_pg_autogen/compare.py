@@ -179,6 +179,7 @@ def _compare_pg_objects(
         result.view_ops,
         recreated,
     )
+    _warn_trigger_states(conn, trigger_ops)
     ops = _order_ops(
         result.function_ops,
         trigger_ops,
@@ -209,6 +210,46 @@ def _compare_pg_objects(
     upgrade_ops.ops.extend(grant_ops)
 
     return PriorityDispatchResult.CONTINUE
+
+
+def _warn_trigger_states(conn: Connection, trigger_ops: Sequence[TriggerOp]) -> None:
+    """Log a warning for each trigger that the migration drops and creates while it is not in the default state.
+
+    ``CREATE TRIGGER`` cannot disable a trigger. An ``ALTER TABLE`` does that, and :class:`TriggerInfo` does not hold
+    the state. The new trigger is thus enabled, after the upgrade and after the downgrade.
+    """
+    created = {op.desired[:-1] for op in trigger_ops if op.desired is not None}
+    replaced = created & {op.current[:-1] for op in trigger_ops if op.current is not None}
+    if not replaced:
+        return
+    params = {"names": sorted({name for _, _, name in replaced})}
+    for row in conn.execute(text(_TRIGGER_STATES_QUERY), params):
+        if (row.schema, row.table_name, row.name) in replaced:
+            log.warning(
+                "The trigger %s on %s.%s has the state %s. The migration drops the trigger and creates it again with the "
+                "default state ENABLE. To keep the state, add ALTER TABLE ... %s TRIGGER to upgrade() and downgrade().",
+                row.name,
+                row.schema,
+                row.table_name,
+                row.state,
+                row.state,
+            )
+
+
+_TRIGGER_STATES_QUERY: Final = """\
+SELECT
+    n.nspname AS schema,
+    c.relname AS table_name,
+    t.tgname AS name,
+    CASE t.tgenabled WHEN 'D' THEN 'DISABLE' WHEN 'R' THEN 'ENABLE REPLICA' ELSE 'ENABLE ALWAYS' END AS state
+FROM pg_catalog.pg_trigger t
+JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
+JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+WHERE t.tgname = ANY(:names)
+  AND NOT t.tgisinternal
+  AND t.tgenabled <> 'O'
+ORDER BY 1, 2, 3
+"""
 
 
 def _apply_alembic_filters(
