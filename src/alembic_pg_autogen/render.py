@@ -314,7 +314,7 @@ _RECREATE_VIEW_COMMENT: Final = (
 )
 _REMOVED_VIEW_OPTIONS_COMMENT: Final = (
     "# The new definition does not have these options of the current view: {}.\n"
-    "# CREATE OR REPLACE VIEW removes them. To keep an option, add it to the declared view."
+    "# CREATE OR REPLACE VIEW removes them. An option stays only when the declared view has it."
 )
 _RECREATE_FUNCTION_COMMENT: Final = (
     "# CREATE OR REPLACE FUNCTION cannot make this change, so the migration drops the function and creates it again.\n"

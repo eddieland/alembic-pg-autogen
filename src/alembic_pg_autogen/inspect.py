@@ -592,7 +592,9 @@ SELECT
     c.relname AS name,
     'CREATE OR REPLACE VIEW ' || quote_ident(n.nspname) || '.' || quote_ident(c.relname)
         || CASE WHEN c.reloptions IS NULL THEN ''
-                ELSE ' WITH (' || array_to_string(ARRAY(SELECT lower(o) FROM unnest(c.reloptions) o ORDER BY 1), ', ') || ')'
+                ELSE ' WITH ('
+                    || array_to_string(ARRAY(SELECT lower(o) FROM unnest(c.reloptions) o ORDER BY 1), ', ')
+                    || ')'
            END
         || ' AS' || chr(10) || pg_get_viewdef(c.oid, true) AS definition
 FROM pg_catalog.pg_class c
