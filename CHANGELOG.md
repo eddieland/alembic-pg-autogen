@@ -4,6 +4,14 @@ This file lists the changes in each release of alembic-pg-autogen. The top secti
 since the last release. A change that can break existing code has a **Breaking:** label. The
 [GitHub releases](https://github.com/eddieland/alembic-pg-autogen/releases) list every pull request.
 
+## 0.7.2 (unreleased)
+
+### Fixed
+
+- A migration that drops and creates a view keeps the triggers of the view that `pg_triggers` does not manage. Before
+  this fix, `DROP VIEW` removed these triggers, and the migration did not create them again
+  ([#113](https://github.com/eddieland/alembic-pg-autogen/pull/113)).
+
 ## 0.7.1 (2026-12-17)
 
 ### Removed
