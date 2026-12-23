@@ -88,6 +88,10 @@ def _trigger_events(project: AlembicProject) -> Sequence[tuple[str, str]]:
         return [(row[0], row[1]) for row in rows]
 
 
+def _reject_triggers(_object: object, _name: str, type_: str, _reflected: bool, _compare_to: object) -> bool:
+    return type_ != "trigger"
+
+
 @pytest.fixture
 def reader(pg_engine: Engine) -> Generator[str]:
     """Create a committed role, and remove its privileges and the role afterwards."""
@@ -212,6 +216,33 @@ class TestRecreateView:
         assert "op.execute" not in _autogenerate(alembic_project, **attrs)
 
         downgrade(cfg, "base")
+        assert _trigger_events(alembic_project) == [("tr", "INSERT")]
+
+    @pytest.mark.parametrize("filtered", [False, True], ids=["not-declared", "rejected-by-filter"])
+    def test_unmanaged_trigger_on_the_view_is_created_again(self, alembic_project: AlembicProject, filtered: bool):
+        schema = alembic_project.schema
+        alembic_project.execute(f"CREATE TABLE {schema}.t (a int, b int)")
+        alembic_project.execute(f"CREATE VIEW {schema}.v AS SELECT a, b FROM {schema}.t")
+        alembic_project.execute(
+            f"CREATE FUNCTION {schema}.ins() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$"
+        )
+        alembic_project.execute(
+            f"CREATE TRIGGER tr INSTEAD OF INSERT ON {schema}.v FOR EACH ROW EXECUTE FUNCTION {schema}.ins()"
+        )
+        attrs: dict[str, object] = {"pg_views": [f"CREATE VIEW {schema}.v AS SELECT a FROM {schema}.t"]}
+        if filtered:
+            attrs.update(pg_triggers=(), include_object=_reject_triggers)
+        cfg = alembic_project.config
+
+        _autogenerate(alembic_project, **attrs)
+        upgrade(cfg, "head")
+
+        assert _view_columns(alembic_project, "v") == [("a", "integer")]
+        assert _trigger_events(alembic_project) == [("tr", "INSERT")]
+        assert "op.execute" not in _autogenerate(alembic_project, **attrs)
+
+        downgrade(cfg, "base")
+
         assert _trigger_events(alembic_project) == [("tr", "INSERT")]
 
 

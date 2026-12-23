@@ -167,8 +167,17 @@ def _compare_pg_objects(
 
     result = diff(current, desired)
 
+    # ``DROP VIEW`` also drops the triggers that this package does not manage, so the migration creates them again. No
+    # inspection ran for the triggers when ``pg_triggers`` is absent, and a filter can reject some of them.
+    if recreated and pg_triggers is IGNORED:
+        current_triggers = inspect_triggers(conn, resolved_schemas)
+    unmanaged_triggers = [trigger for trigger in current_triggers if trigger not in current.triggers]
     trigger_ops = _recreate_view_triggers(
-        result.trigger_ops, current.triggers, desired.triggers, result.view_ops, recreated
+        result.trigger_ops,
+        [*current.triggers, *unmanaged_triggers],
+        [*desired.triggers, *unmanaged_triggers],
+        result.view_ops,
+        recreated,
     )
     ops = _order_ops(
         result.function_ops,
@@ -861,7 +870,8 @@ def _recreate_view_triggers(
 
     ``DROP VIEW`` also drops the triggers of the view. The diff has no operation for a trigger that does not change, so
     the migration would lose it. For each such view, the function replaces the trigger operations with a ``DROP`` of
-    each current trigger and a ``CREATE`` of each declared trigger. :func:`_order_ops` puts the drops before the drop
+    each current trigger and a ``CREATE`` of each declared trigger. A trigger that is not managed is in both *current*
+    and *desired*, so the migration restores it without a change. :func:`_order_ops` puts the drops before the drop
     of the view and the creates after the create of the view, so the downgrade restores the old triggers too.
     """
     views = {op.current[:-1] for op in view_ops if _split_recreated(op, recreated)[1] and op.current is not None}
