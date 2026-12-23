@@ -79,6 +79,22 @@ class TestUnchangedExpression:
         assert not any("cannot be modified" in r.getMessage() for r in caplog.records)
         assert not _warnings(caplog)
 
+    def test_percent_gives_no_operation(
+        self, alembic_project: AlembicProject, caplog: pytest.LogCaptureFixture, compare_server_default: bool
+    ):
+        alembic_project.execute(
+            "CREATE TABLE t (id int PRIMARY KEY, a int, b text GENERATED ALWAYS AS (a::text || '%') STORED, "
+            "c int GENERATED ALWAYS AS (a % 2) STORED)"
+        )
+        metadata = _table(
+            Column("a", Integer), Column("b", Text, Computed("a::text || '%'")), Column("c", Integer, Computed("a % 2"))
+        )
+
+        upgrade_body, _ = _autogenerate(alembic_project, metadata, compare_server_default=compare_server_default)
+
+        assert "SET EXPRESSION" not in upgrade_body
+        assert not _warnings(caplog)
+
     def test_other_spelling_gives_no_operation(self, alembic_project: AlembicProject, compare_server_default: bool):
         alembic_project.execute("CREATE TABLE t (id int PRIMARY KEY, a int, b int GENERATED ALWAYS AS (a * 2) STORED)")
         metadata = _table(Column("a", Integer), Column("b", Integer, Computed("(A)*2")))
