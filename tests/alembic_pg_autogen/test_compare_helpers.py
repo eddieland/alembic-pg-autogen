@@ -322,6 +322,16 @@ class TestParseFunctionNames:
 
         assert _parse_function_names(ddls, _conn("public")) == {("public", "a"), ("audit", "b")}
 
+    def test_statements_in_one_string_accumulate(self):
+        ddl = f"{FN_DDL.format(name='a')}; {FN_DDL.format(name='audit.b')}"
+
+        assert _parse_function_names([ddl], _conn("public")) == {("public", "a"), ("audit", "b")}
+
+    def test_procedure(self):
+        ddl = "CREATE PROCEDURE audit.purge() LANGUAGE sql AS $$ SELECT 1 $$"
+
+        assert _parse_function_names([ddl], _conn()) == {("audit", "purge")}
+
     def test_non_function_ddl_raises(self):
         with pytest.raises(ValueError, match="Cannot parse function identity"):
             _parse_function_names(["SELECT 1"], _conn())
@@ -342,6 +352,11 @@ class TestParseTriggerIdentities:
         ddl = TRG_DDL.format(name='"My Trigger"', table='"My Schema"."My Table"')
 
         assert _parse_trigger_identities([ddl], _conn()) == {("My Schema", "My Table", "My Trigger")}
+
+    def test_statements_in_one_string_accumulate(self):
+        ddl = f"{TRG_DDL.format(name='a', table='orders')}; {TRG_DDL.format(name='b', table='app.items')}"
+
+        assert _parse_trigger_identities([ddl], _conn("public")) == {("public", "orders", "a"), ("app", "items", "b")}
 
     def test_non_trigger_ddl_raises(self):
         with pytest.raises(ValueError, match="Cannot parse trigger identity"):
@@ -381,6 +396,11 @@ class TestParseViewNames:
         ddls = [VIEW_DDL.format(name="a"), VIEW_DDL.format(name="reporting.b")]
 
         assert _parse_view_names(ddls, _conn("public")) == {("public", "a"), ("reporting", "b")}
+
+    def test_statements_in_one_string_accumulate(self):
+        ddl = f"{VIEW_DDL.format(name='a')}; {VIEW_DDL.format(name='reporting.b')}"
+
+        assert _parse_view_names([ddl], _conn("public")) == {("public", "a"), ("reporting", "b")}
 
     def test_non_view_ddl_raises(self):
         with pytest.raises(ValueError, match="Cannot parse view identity"):
