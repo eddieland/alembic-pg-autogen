@@ -8,8 +8,8 @@ from alembic.autogenerate.render import render_op, renderers
 from alembic.operations.ops import CreateCheckConstraintOp
 from sqlalchemy import text
 from sqlalchemy.dialects.postgresql.base import PGDialect
+from sqlalchemy.sql.compiler import BIND_PARAMS, BIND_PARAMS_ESC
 
-from alembic_pg_autogen.canonicalize import escape_bind_colons
 from alembic_pg_autogen.ops import (
     AlterGrantOptionOp,
     CreateCheckConstraintNotValidOp,
@@ -178,8 +178,8 @@ def _render_validate_constraint(_autogen_context: AutogenContext, op: ValidateCo
 def _render_set_generation_expression(_autogen_context: AutogenContext, op: SetGenerationExpressionOp) -> str:
     """Render an ALTER TABLE ... ALTER COLUMN ... SET EXPRESSION AS via op.execute().
 
-    The identifiers go through :data:`_PREPARER` as in :func:`_render_validate_constraint`. ``op.execute()`` reads the
-    SQL through :func:`~sqlalchemy.text`, so each colon that would start a bind parameter is escaped.
+    The identifiers go through :data:`_PREPARER` as in :func:`_render_validate_constraint`. :func:`_render_execute`
+    escapes the colons.
     """
     table = _PREPARER.quote(op.table_name)
     if op.schema is not None:
@@ -322,10 +322,28 @@ def _privilege_rank(privilege: str) -> tuple[int, str]:
 def _render_execute(ddl: str) -> str:
     """Wrap a DDL string in an ``op.execute(...)`` call with safe quoting.
 
-    ``op.execute()`` passes a string to :func:`~sqlalchemy.text`, so each colon that ``text()`` would read as a bind
-    parameter gets a backslash.
+    ``op.execute()`` passes a string to :func:`~sqlalchemy.text`, so :func:`_escape_colons` protects the colons.
     """
-    return f"op.execute({_quote_ddl(escape_bind_colons(ddl))})"
+    return f"op.execute({_quote_ddl(_escape_colons(ddl))})"
+
+
+def _escape_colons(sql: str) -> str:
+    r"""Escape *sql* so that :func:`~sqlalchemy.text` compiles to exactly *sql*, without bind parameters.
+
+    ``text()`` reads ``:b`` in ``'a :b'`` as a bind parameter. It also removes the backslash of ``\:`` in a string such
+    as ``'C\:'``. Most SQL needs no escape. For example, a cast such as ``::numeric`` stays unchanged.
+
+    A backslash before each bind parameter is enough when the SQL has no ``\:``. Otherwise the function escapes every
+    colon, so ``\:`` becomes ``\\:`` and compiles to ``\:`` again.
+    """
+
+    def compiles_to_sql(escaped: str) -> bool:
+        return BIND_PARAMS.search(escaped) is None and BIND_PARAMS_ESC.sub(r"\g<1>", escaped) == sql
+
+    if compiles_to_sql(sql):
+        return sql
+    escaped = BIND_PARAMS.sub(r"\\\g<0>", sql)
+    return escaped if compiles_to_sql(escaped) else sql.replace(":", r"\:")
 
 
 def _quote_ddl(ddl: str) -> str:

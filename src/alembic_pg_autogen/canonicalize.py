@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Final, NamedTuple
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.schema import CreateIndex
-from sqlalchemy.sql.compiler import BIND_PARAMS, BIND_PARAMS_ESC
+from sqlalchemy.sql.compiler import BIND_PARAMS
 
 from alembic_pg_autogen.inspect import (
     GrantInfo,
@@ -1264,24 +1264,14 @@ def _first_line(exc: SQLAlchemyError) -> str:
 
 
 def escape_bind_colons(sql: str) -> str:
-    r"""Escape *sql* so that :func:`~sqlalchemy.text` compiles to exactly *sql*, without bind parameters.
+    r"""Escape each colon that :func:`~sqlalchemy.text` would read as a bind parameter, such as ``:b`` in ``'a :b'``.
 
-    ``text()`` reads ``:b`` in ``'a :b'`` as a bind parameter. It also removes the backslash of ``\:`` in a string such
-    as ``'C\:'``. The patterns are the ones that SQLAlchemy's compiler uses. Most SQL needs no escape. For example, a
-    cast such as ``::numeric`` and a character class such as ``[[:alpha:]]`` stay unchanged.
-
-    A backslash before each bind parameter is enough when the SQL has no ``\:``. Otherwise the function escapes every
-    colon, so ``\:`` becomes ``\\:`` and compiles to ``\:`` again.
+    The pattern is the one SQLAlchemy's compiler uses for bind parameters in a ``TextClause``. A cast such as
+    ``::numeric`` and a character class such as ``[[:alpha:]]`` do not match it. The compiler turns each ``\:`` back
+    into a plain colon. A ``\:`` in *sql* thus means a plain colon, as it does for ``text()``. Declarations from
+    alembic_utils contain it.
     """
-    if _compiles_to(sql, sql):
-        return sql
-    escaped = BIND_PARAMS.sub(r"\\\g<0>", sql)
-    return escaped if _compiles_to(escaped, sql) else sql.replace(":", r"\:")
-
-
-def _compiles_to(escaped: str, sql: str) -> bool:
-    """Return whether ``text(escaped)`` has no bind parameter and compiles to *sql*."""
-    return BIND_PARAMS.search(escaped) is None and BIND_PARAMS_ESC.sub(r"\g<1>", escaped) == sql
+    return BIND_PARAMS.sub(r"\\\g<0>", sql)
 
 
 def _declared(ddl: Sequence[str] | Ignored) -> Sequence[str]:

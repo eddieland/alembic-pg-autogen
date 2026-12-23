@@ -8,9 +8,9 @@ since the last release. A change that can break existing code has a **Breaking:*
 
 ### Fixed
 
-- A function, view, or trigger keeps each colon and each `\:` in its definition. Before this fix, a body with `:name` in
-  a string, such as `'{"a":true}'`, stopped autogenerate or the upgrade with an error. The migration also removed the
-  backslash of `\:` ([#119](https://github.com/eddieland/alembic-pg-autogen/pull/119)).
+- A function, view, or trigger can contain `:name` in a string, such as `'{"a":true}'`. Before this fix, autogenerate
+  or the upgrade stopped with an error. In a declaration, `\:` still means a plain colon. A downgrade keeps each `\:` of
+  the old definition ([#119](https://github.com/eddieland/alembic-pg-autogen/pull/119)).
 
 ## 0.7.1 (2026-12-17)
 
