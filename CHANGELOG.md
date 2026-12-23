@@ -4,6 +4,14 @@ This file lists the changes in each release of alembic-pg-autogen. The top secti
 since the last release. A change that can break existing code has a **Breaking:** label. The
 [GitHub releases](https://github.com/eddieland/alembic-pg-autogen/releases) list every pull request.
 
+## 0.7.2 (unreleased)
+
+### Fixed
+
+- A trigger on a partitioned table gives no `DROP TRIGGER` for its partitions. Before this fix, each autogenerate on
+  PostgreSQL 15 and later added these statements, and the upgrade failed
+  ([#114](https://github.com/eddieland/alembic-pg-autogen/pull/114)).
+
 ## 0.7.1 (2026-12-17)
 
 ### Removed
