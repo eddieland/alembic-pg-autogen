@@ -16,7 +16,7 @@ since the last release. A change that can break existing code has a **Breaking:*
   ([#111](https://github.com/eddieland/alembic-pg-autogen/pull/111)).
 - Autogenerate logs a warning when a migration replaces a trigger that is disabled, or that has the state
   `ENABLE REPLICA` or `ENABLE ALWAYS`. The migration drops and creates the trigger, so the new trigger has the default
-  state ([#PRNUM](https://github.com/eddieland/alembic-pg-autogen/pull/PRNUM)).
+  state ([#120](https://github.com/eddieland/alembic-pg-autogen/pull/120)).
 - A function, view, or trigger can contain `:name` in a string, such as `'{"a":true}'`. Before this fix, autogenerate
   or the upgrade stopped with an error. In a declaration, `\:` still means a plain colon, and `\\:` means a backslash
   and a colon. A downgrade keeps each `\:` of the old definition
