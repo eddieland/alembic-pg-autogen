@@ -46,8 +46,8 @@ def _options(project: AlembicProject) -> Sequence[str]:
 
 def _skip_without_security_invoker(engine: Engine, options: str) -> None:
     with engine.connect() as conn:
-        version = conn.dialect.server_version_info
-    if "security_invoker" in options and version is not None and version[0] < 15:
+        major = int((conn.dialect.server_version_info or (0,))[0])
+    if "security_invoker" in options and major < 15:
         pytest.skip("security_invoker needs PostgreSQL 15")
 
 
