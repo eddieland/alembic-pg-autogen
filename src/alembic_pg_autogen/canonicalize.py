@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Final, NamedTuple
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.schema import CreateIndex
-from sqlalchemy.sql.compiler import BIND_PARAMS
+from sqlalchemy.sql.compiler import BIND_PARAMS, BIND_PARAMS_ESC
 
 from alembic_pg_autogen.inspect import (
     GrantInfo,
@@ -397,7 +397,7 @@ def canonicalize_generation_expressions(
                 try:
                     conn.execute(
                         text(
-                            escape_bind_colons(
+                            escape_sql_colons(
                                 f"ALTER TABLE {table} ADD COLUMN {probe} {types[column]} "
                                 + f"GENERATED ALWAYS AS ({expression}) STORED"
                             )
@@ -1272,6 +1272,28 @@ def escape_bind_colons(sql: str) -> str:
     alembic_utils contain it.
     """
     return BIND_PARAMS.sub(r"\\\g<0>", sql)
+
+
+def escape_sql_colons(sql: str) -> str:
+    r"""Escape *sql* so that :func:`~sqlalchemy.text` compiles to exactly *sql*, without bind parameters.
+
+    ``text()`` reads ``:b`` in ``'a :b'`` as a bind parameter. It also removes the backslash of ``\:`` in a string such
+    as ``'C\:'``. Most SQL needs no escape. For example, a cast such as ``::numeric`` stays unchanged.
+
+    Use this function for SQL that PostgreSQL or a compiler returned. Use :func:`escape_bind_colons` for a declaration,
+    in which ``\:`` means a plain colon.
+
+    A backslash before each bind parameter is enough when the SQL has no ``\:``. Otherwise the function escapes every
+    colon, so ``\:`` becomes ``\\:`` and compiles to ``\:`` again.
+    """
+
+    def compiles_to_sql(escaped: str) -> bool:
+        return BIND_PARAMS.search(escaped) is None and BIND_PARAMS_ESC.sub(r"\g<1>", escaped) == sql
+
+    if compiles_to_sql(sql):
+        return sql
+    escaped = BIND_PARAMS.sub(r"\\\g<0>", sql)
+    return escaped if compiles_to_sql(escaped) else sql.replace(":", r"\:")
 
 
 def _declared(ddl: Sequence[str] | Ignored) -> Sequence[str]:

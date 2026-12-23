@@ -9,8 +9,9 @@ since the last release. A change that can break existing code has a **Breaking:*
 ### Fixed
 
 - A function, view, or trigger can contain `:name` in a string, such as `'{"a":true}'`. Before this fix, autogenerate
-  or the upgrade stopped with an error. In a declaration, `\:` still means a plain colon. A downgrade keeps each `\:` of
-  the old definition ([#119](https://github.com/eddieland/alembic-pg-autogen/pull/119)).
+  or the upgrade stopped with an error. In a declaration, `\:` still means a plain colon, and `\\:` means a backslash
+  and a colon. A downgrade keeps each `\:` of the old definition
+  ([#119](https://github.com/eddieland/alembic-pg-autogen/pull/119)).
 
 ## 0.7.1 (2026-12-17)
 

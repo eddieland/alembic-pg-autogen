@@ -64,6 +64,16 @@ class TestColonsInDefinitions:
         assert _values(alembic_project) == ['{"a":true}', "1"]
         assert "op.execute" not in _autogenerate(alembic_project, **declared)
 
+    def test_two_backslashes_in_a_declaration_keep_one(self, alembic_project: AlembicProject):
+        alembic_project.execute("CREATE VIEW v AS SELECT '1'::text AS a")
+        declared = {"pg_functions": [r"CREATE FUNCTION f() RETURNS text LANGUAGE sql AS $$ SELECT 'C\\:'::text $$"]}
+
+        _autogenerate(alembic_project, **declared)
+        upgrade(alembic_project.config, "head")
+
+        assert _values(alembic_project) == [r"C\:", "1"]
+        assert "op.execute" not in _autogenerate(alembic_project, **declared)
+
     @pytest.mark.parametrize("literal", LITERALS)
     def test_downgrade_restores_the_definition(self, alembic_project: AlembicProject, literal: str):
         with alembic_project.connect() as conn:

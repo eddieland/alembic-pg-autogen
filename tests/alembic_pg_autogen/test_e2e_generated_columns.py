@@ -114,6 +114,19 @@ class TestChangedExpression:
         downgrade(alembic_project.config, "base")
         assert _expressions(alembic_project) == {"b": "(a * 2)"}
 
+    def test_backslash_before_a_colon_converges(self, alembic_project: AlembicProject, pg_engine: Engine):
+        if _major_version(pg_engine) < 17:
+            pytest.skip("SET EXPRESSION needs PostgreSQL 17")
+        alembic_project.execute("CREATE TABLE t (id int PRIMARY KEY, a text, b text GENERATED ALWAYS AS (a) STORED)")
+        metadata = _table(Column("a", Text), Column("b", Text, Computed(text(r"a || 'C\\:'"))))
+
+        upgrade_body, _ = _autogenerate(alembic_project, metadata)
+        assert "SET EXPRESSION" in upgrade_body
+        upgrade(alembic_project.config, "head")
+
+        assert _expressions(alembic_project) == {"b": r"(a || 'C\:'::text)"}
+        assert "SET EXPRESSION" not in _autogenerate(alembic_project, metadata)[0]
+
     def test_converges_after_upgrade(self, alembic_project: AlembicProject, pg_engine: Engine):
         if _major_version(pg_engine) < 17:
             pytest.skip("SET EXPRESSION needs PostgreSQL 17")
