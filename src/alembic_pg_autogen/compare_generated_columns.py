@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Final
 
 from alembic.util import DispatchPriority, PriorityDispatchResult
 
-from alembic_pg_autogen.canonicalize import canonicalize_generation_expressions
+from alembic_pg_autogen.canonicalize import canonicalize_generation_expressions, undouble_percents
 from alembic_pg_autogen.inspect import current_schema, inspect_generated_columns
 from alembic_pg_autogen.ops import SetGenerationExpressionOp
 
@@ -170,7 +170,8 @@ def _compare_generation_expressions(
 def _declared_expression(column: Column[Any], dialect: Dialect) -> str:
     """Return the SQL text of the generation expression of *column*, as ``CREATE TABLE`` writes it."""
     assert column.computed is not None
-    return str(column.computed.sqltext.compile(dialect=dialect, compile_kwargs={"literal_binds": True}))
+    compiled = str(column.computed.sqltext.compile(dialect=dialect, compile_kwargs={"literal_binds": True}))
+    return undouble_percents(compiled, dialect)
 
 
 def _major_version(conn: Connection) -> int:
