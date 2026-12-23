@@ -185,9 +185,7 @@ def _render_set_generation_expression(_autogen_context: AutogenContext, op: SetG
     if op.schema is not None:
         table = f"{_PREPARER.quote_schema(op.schema)}.{table}"
     column = _PREPARER.quote(op.column_name)
-    return _render_execute(
-        escape_bind_colons(f"ALTER TABLE {table} ALTER COLUMN {column} SET EXPRESSION AS ({op.expression})")
-    )
+    return _render_execute(f"ALTER TABLE {table} ALTER COLUMN {column} SET EXPRESSION AS ({op.expression})")
 
 
 @renderers.dispatch_for(CreateCheckConstraintTextOp)
@@ -322,8 +320,12 @@ def _privilege_rank(privilege: str) -> tuple[int, str]:
 
 
 def _render_execute(ddl: str) -> str:
-    """Wrap a DDL string in an ``op.execute(...)`` call with safe quoting."""
-    return f"op.execute({_quote_ddl(ddl)})"
+    """Wrap a DDL string in an ``op.execute(...)`` call with safe quoting.
+
+    ``op.execute()`` passes a string to :func:`~sqlalchemy.text`, so each colon that ``text()`` would read as a bind
+    parameter gets a backslash.
+    """
+    return f"op.execute({_quote_ddl(escape_bind_colons(ddl))})"
 
 
 def _quote_ddl(ddl: str) -> str:

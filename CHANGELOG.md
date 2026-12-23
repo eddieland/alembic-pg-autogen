@@ -4,6 +4,14 @@ This file lists the changes in each release of alembic-pg-autogen. The top secti
 since the last release. A change that can break existing code has a **Breaking:** label. The
 [GitHub releases](https://github.com/eddieland/alembic-pg-autogen/releases) list every pull request.
 
+## 0.7.2 (unreleased)
+
+### Fixed
+
+- A function, view, or trigger keeps each colon and each `\:` in its definition. Before this fix, a body with `:name` in
+  a string, such as `'{"a":true}'`, stopped autogenerate or the upgrade with an error. The migration also removed the
+  backslash of `\:` ([#119](https://github.com/eddieland/alembic-pg-autogen/pull/119)).
+
 ## 0.7.1 (2026-12-17)
 
 ### Removed
