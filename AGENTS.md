@@ -23,8 +23,8 @@ uv run pytest tests/alembic_pg_autogen/test_diff.py -k drop  # Some tests of one
 uv run pytest --pg-version 15                                # Another PostgreSQL major version. The default is 18.
 ```
 
-- Set `ALEMBIC_PG_AUTOGEN_TEST_URL` to a PostgreSQL URL to run the integration tests on that server, without Docker.
-  The PostGIS tests always need Docker.
+- Set `ALEMBIC_PG_AUTOGEN_TEST_URL` to run the integration tests on an existing server, without Docker. The form is
+  `postgresql+psycopg://user:pw@host/db`. The PostGIS tests always need Docker.
 - The squash tests skip when `pg_dump` is not on `PATH`. CI sets `ALEMBIC_PG_AUTOGEN_REQUIRE_PG_DUMP=1`, so they fail
   there.
 - CI runs the tests on Python 3.10 to 3.14, and on PostgreSQL 14 to 18. Write code that Python 3.10 accepts.
@@ -32,12 +32,12 @@ uv run pytest --pg-version 15                                # Another PostgreSQ
 ## How to work
 
 - Work on a branch and open a pull request. Never push to `main`. One concern per pull request, kept small.
-- Pull requests are squash-merged, so the title becomes the commit on `main`. Write one a person can read, with a
-  conventional commit prefix.
+- Pull requests are squash-merged. The title, or the subject of a single commit, becomes the commit on `main`. Give both
+  the same words. Write words that a person can read, with a conventional commit prefix.
 - Before you open one, run `make lint` and `make test`. Say in it what changed, how you checked it, and what you could
   not check.
-- Open it as a draft. A fresh reviewer (an agent that did not write it) reads the diff, and its findings are settled,
-  before it merges. Leave merging to Eddie unless he says otherwise.
+- Open it as a draft. A fresh reviewer reads the diff. This is an agent that did not write it. Settle its findings
+  before the merge. Leave merging to Eddie unless he says otherwise.
 - Record in the repository what a future session needs (a decision, a trap, a measurement). Nothing else is kept.
 - Write the design for a larger change in the GitHub issue before you write the code. A larger change adds a feature or
   changes public behavior. State the problem, the approach, and the decisions that a reviewer can question. Put
@@ -53,12 +53,13 @@ uv run pytest --pg-version 15                                # Another PostgreSQ
 - brash changes a comment directly above a constant to a `#:` doc comment. To keep a plain `#` note, put a blank line
   below it.
 - Silence a pyrefly finding on one line with `# pyrefly: ignore[<code>]`, which names the code.
-- brash needs Python 3.12 or later. `make lint` fails in an environment with an older Python.
+- brash needs Python 3.12 or later. `make lint` fails in an environment with an older Python. In that case, run
+  `UV_PYTHON=3.12 make install`.
 
 ## Code conventions
 
 `make lint` enforces the format, the docstrings, the types, and explicit imports. Wildcard (`*`) imports are banned. It
-does not check these conventions:
+does not check these conventions, or checks only a part of them:
 
 - **Line length**: 120 characters for all files (code, Markdown, and others).
 - **Module ordering**: Public API functions first, `_private` helpers after, generally in order of usefulness to someone
@@ -69,7 +70,8 @@ does not check these conventions:
   minimize runtime import cost.
 - **Prefer `Final` and immutable collection types**: Use `Final` for module-level and instance constants. Annotate
   collections with immutable types (`Mapping` over `dict`, `Sequence` over `list`, `AbstractSet` over `set`) unless
-  mutation is intended.
+  mutation is intended. brash does a part of this. It adds `Final` to module constants, and widens a parameter that a
+  function only reads.
 
 ## Documentation Style
 
