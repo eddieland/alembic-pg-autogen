@@ -32,6 +32,7 @@ if TYPE_CHECKING:
 
     from postgast.pg_query_pb2 import GrantStmt, RoleSpec
     from sqlalchemy import Connection, Index
+    from sqlalchemy.engine import Dialect
 
     from alembic_pg_autogen.inspect import FunctionInfo, TriggerInfo, ViewInfo
     from alembic_pg_autogen.sentinels import Ignored
@@ -1323,6 +1324,18 @@ def escape_bind_colons(sql: str) -> str:
     into a plain colon.
     """
     return BIND_PARAMS.sub(r"\\\g<0>", sql)
+
+
+def undouble_percents(sql: str, dialect: Dialect) -> str:
+    """Return *sql*, which *dialect* compiled, with each doubled ``%`` as a single ``%`` again.
+
+    A driver with the ``pyformat`` parameter style, such as psycopg, doubles each ``%`` in compiled SQL. The driver
+    removes the doubling when it runs that SQL. The comparators do not run the compiled text. They read it as SQL
+    text, so ``'50%'`` must not become ``'50%%'``.
+    """
+    if getattr(dialect.identifier_preparer, "_double_percents", False):
+        return sql.replace("%%", "%")
+    return sql
 
 
 def _declared(ddl: Sequence[str] | Ignored) -> Sequence[str]:
