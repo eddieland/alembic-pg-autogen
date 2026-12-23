@@ -925,6 +925,26 @@ class TestAutogenerateGrants:
 
         assert "op.execute" not in content
 
+    @pytest.mark.parametrize("public", [False, True], ids=["role", "public"])
+    def test_revoke_warns_about_column_privileges(
+        self, alembic_project: AlembicProject, roles: tuple[str, str], caplog: pytest.LogCaptureFixture, public: bool
+    ):
+        schema = alembic_project.schema
+        reader, writer = roles
+        grantee = "PUBLIC" if public else f'"{writer}"'
+        alembic_project.execute(f"CREATE TABLE {schema}.orders (id int)")
+        alembic_project.execute(f"GRANT SELECT, INSERT, SELECT (id), UPDATE (id) ON {schema}.orders TO {grantee}")
+        alembic_project.execute(f"GRANT SELECT (id) ON {schema}.orders TO {reader}")
+
+        with caplog.at_level(logging.WARNING, logger="alembic_pg_autogen.compare"):
+            _autogenerate(alembic_project, _orders(), pg_grants=[f"GRANT INSERT ON orders TO {grantee}"])
+
+        warnings = [record.getMessage() for record in caplog.records if "on the columns" in record.getMessage()]
+        assert len(warnings) == 1
+        role = "public" if public else writer
+        assert f"revokes SELECT on {schema}.orders from {role}." in warnings[0]
+        assert "on the columns id," in warnings[0]
+
     def test_undeclared_grant_is_revoked(self, alembic_project: AlembicProject, roles: tuple[str, str]):
         schema = alembic_project.schema
         reader, _ = roles

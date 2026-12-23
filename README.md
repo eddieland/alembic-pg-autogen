@@ -638,6 +638,9 @@ These rules apply:
 - Each statement must be a `GRANT ... ON [TABLE]` or a `GRANT ... ON SCHEMA`. The extension rejects `REVOKE`,
   `ON ALL TABLES IN SCHEMA`, `GRANTED BY`, sequences, functions, and column privileges with a `ValueError`.
 
+- A `REVOKE` on a table also removes the same privilege on its columns. The extension logs a warning that names these
+  columns. `downgrade()` does not restore the column privileges.
+
 - A declared `GRANT ALL` renders as `GRANT ALL`, so a migration from a newer server runs on an older one. Privileges
   that you name one by one render as a list, even when the list holds every privilege, because `ALL` on a newer server
   holds more. After a server upgrade that adds a privilege, a declared `GRANT ALL` gives a `GRANT` for the new
