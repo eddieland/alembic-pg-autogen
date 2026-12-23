@@ -4,6 +4,14 @@ This file lists the changes in each release of alembic-pg-autogen. The top secti
 since the last release. A change that can break existing code has a **Breaking:** label. The
 [GitHub releases](https://github.com/eddieland/alembic-pg-autogen/releases) list every pull request.
 
+## 0.7.2 (unreleased)
+
+### Fixed
+
+- Autogenerate logs a warning when the database has an overload of a declared function that `pg_functions` does not
+  declare. A new parameter type creates a second function, and the migration keeps the old one. The README said that the
+  migration drops it ([#118](https://github.com/eddieland/alembic-pg-autogen/pull/118)).
+
 ## 0.7.1 (2026-12-17)
 
 ### Removed
